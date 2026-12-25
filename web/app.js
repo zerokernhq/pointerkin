@@ -124,7 +124,11 @@ function mode(preview) {
   previewing = preview;
   byId("clips").setAttribute("aria-pressed", preview);
   byId("follow").setAttribute("aria-pressed", !preview);
-  byId("strip").hidden = byId("player").hidden = byId("list").hidden = !preview;
+  byId("export").hidden =
+    byId("strip").hidden =
+    byId("player").hidden =
+    byId("list").hidden =
+      !preview;
   byId("quick").hidden =
     byId("reaction").hidden =
     byId("hold").hidden =
@@ -138,6 +142,39 @@ function mode(preview) {
   schedule();
   redraw();
   drawSamples();
+}
+
+function exportSheet() {
+  const side = 128;
+  const count = Number(frame.max);
+  const angle = (byId("direction").selectedIndex * Math.PI) / 4;
+  const sheet = document.createElement("canvas");
+  sheet.width = side * 8;
+  sheet.height = side * Math.ceil(count / 8);
+  const context = sheet.getContext("2d");
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = side;
+  for (let i = 0; i < count; i++) {
+    preview(tile, pet, clip, i / count, Math.sin(angle), -Math.cos(angle));
+    context.drawImage(tile, (i % 8) * side, Math.floor(i / 8) * side);
+  }
+  const name = [
+    pets[pet],
+    byId("list").children[clip].textContent,
+    byId("direction").value,
+    count,
+  ]
+    .join("-")
+    .toLowerCase()
+    .replaceAll(" ", "-");
+  sheet.toBlob((blob) => {
+    if (!blob) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = name + ".png";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  });
 }
 
 function drawSamples() {
@@ -233,6 +270,7 @@ function followPause(stopped) {
 }
 
 function events() {
+  byId("export").onclick = exportSheet;
   byId("motion").onclick = () => {
     sceneryPaused = !sceneryPaused;
     updatePlayButton("motion", sceneryPaused, "scenery");

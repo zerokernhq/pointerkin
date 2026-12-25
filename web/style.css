@@ -785,3 +785,8 @@ footer .brand {
   border-color: var(--ink);
   background: #d3f1ff;
 }
+
+#export {
+  margin-top: 24px;
+  font-size: 16px;
+}
