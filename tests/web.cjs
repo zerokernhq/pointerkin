@@ -32,9 +32,12 @@ for (const [file, magic] of [
   assert(html.includes(`data-file="${file}"`), file);
   if (webOnly) continue;
   const bytes = readFileSync(join(packaged, file));
-  assert(bytes.toString("hex", 0, magic.length / 2) === magic);
+  assert.equal(bytes.toString("hex", 0, magic.length / 2), magic, file);
   const hash = createHash("sha256").update(bytes).digest("hex");
-  assert(manifest.includes(hash + "  " + file));
+  assert(
+    manifest.includes(hash + "  " + file),
+    `Checksum mismatch for ${file}`,
+  );
 }
 
 const wasm = new WebAssembly.Module(readFileSync(join(web, "kin.wasm")));
