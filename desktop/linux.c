@@ -143,16 +143,25 @@ static void draw(float dt) {
                 bound((int)kin_y() - side / 2, top, height));
     unsigned *p = kin_render(side);
     char shape[(MAX_SIDE + 7) / 8 * MAX_SIDE] = {0};
-    for (int i = 0; i < side * side; i++) {
-        unsigned pixel = p[i];
-        if (composited)
-            pixel = rgb(pixel, 0) | (pixel & 0xff000000);
-        else {
-            if ((pixel >> 24) >= 112)
-                shape[(i / side) * ((side + 7) / 8) + (i % side) / 8] |= 1 << ((i % side) % 8);
-            pixel = rgb(pixel | 0xff000000, 0);
+    for (int row = 0; row < side; row++) {
+        unsigned *out = (unsigned *)(frame->data + row * frame->bytes_per_line);
+        char *bits = shape + row * ((side + 7) / 8);
+        for (int col = 0; col < side; col++) {
+            unsigned rgba = *p++, pixel = 0;
+            unsigned alpha = rgba >> 24;
+            if (alpha) {
+                if (!composited && alpha >= 112)
+                    bits[col / 8] |= 1 << (col % 8);
+                if (composited && alpha < 255)
+                    pixel = rgb(rgba, 0) | (alpha << 24);
+                else
+                    pixel = (rgba & 0xff00ff00) | ((rgba & 255) << 16) | ((rgba >> 16) & 255);
+            }
+            if (frame->bits_per_pixel == 32 && frame->byte_order == LSBFirst)
+                out[col] = pixel;
+            else
+                XPutPixel(frame, col, row, pixel);
         }
-        XPutPixel(frame, i % side, i / side, pixel);
     }
     if (!composited) {
         Pixmap bits = XCreateBitmapFromData(d, pet, shape, side, side);
@@ -277,7 +286,8 @@ int main(void) {
     screen = DefaultScreen(d);
     root = RootWindow(d, screen);
     int a, b;
-    if (!XShapeQueryVersion(d, &a, &b) || (a == 1 && b < 1) || DefaultDepth(d, screen) < 24) {
+    if (!XShapeQueryVersion(d, &a, &b) || a < 1 || (a == 1 && b < 1) ||
+        DefaultDepth(d, screen) < 24) {
         fputs("Pointerkin needs X Shape 1.1 and a true-color display.\n", stderr);
         return 1;
     }
