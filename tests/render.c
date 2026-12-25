@@ -103,6 +103,19 @@ static void check_brush(void) {
     assert(cream >= 12);
 }
 
+// Standing in profile, the belly clears the ground between the two pairs of legs.
+static void check_fox_stance(void) {
+    for (int side = -1; side <= 1; side += 2) {
+        const unsigned *p = kin_preview(100, FOX, IDLE, 0, side, 0);
+        for (int y = 67; y < 76; y++) {
+            int gap = 0;
+            for (int x = 43; x < 59; x++)
+                gap += !(p[100 * y + (side > 0 ? x : 99 - x)] >> 31);
+            assert(gap >= 12);
+        }
+    }
+}
+
 static void check_fox_gaits(void) {
     int airborne = 0;
     for (int i = 0; i < 24; i++) {
@@ -143,6 +156,7 @@ int main(void) {
     check_profile();
     check_seal_points();
     check_fox_fall();
+    check_fox_stance();
     check_fox_gaits();
     check_brush();
     for (int pet = 0; pet < PET_COUNT; pet++) {
