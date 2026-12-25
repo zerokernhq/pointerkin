@@ -47,6 +47,30 @@ static void check_muzzle(int pet) {
     assert(left && middle && right);
 }
 
+static void check_seal_points(void) {
+    // The dark ear tips should leave a cream crown when Chai looks away.
+    const unsigned *p = kin_preview(100, SEAL, IDLE, 0, 0, -1);
+    int cream = 0;
+    for (int x = 40; x < 60; x++)
+        cream += p[28 * 100 + x] == 0xffb2ddf9;
+    assert(cream >= 16);
+}
+
+static void check_profile(void) {
+    // The pink nose belongs at the leading edge of the muzzle in both profiles.
+    for (int side = -1; side <= 1; side += 2) {
+        const unsigned *p = kin_preview(200, MIDNIGHT, IDLE, 0, side, 0);
+        int pink = 0;
+        for (int y = 91; y < 104; y++) {
+            for (int x = 164; x < 172; x++) {
+                unsigned pixel = p[200 * y + (side > 0 ? x : 199 - x)];
+                pink += (pixel & 255) > 205 && ((pixel >> 8) & 255) < 180;
+            }
+        }
+        assert(pink >= 3);
+    }
+}
+
 // Measure the connected body at the centerline, excluding the translucent shadow.
 static int width_at(const unsigned *row, int pet) {
     int l = 50, r = 50;
@@ -116,6 +140,8 @@ static void check_fox_fall(void) {
 }
 
 int main(void) {
+    check_profile();
+    check_seal_points();
     check_fox_fall();
     check_fox_gaits();
     check_brush();

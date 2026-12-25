@@ -602,15 +602,17 @@ static void muzzle(Canvas *c, Rig *r) {
         return;
     unsigned line_color = c->pet == MIDNIGHT ? 0x90878a : c->pet == SEAL ? CREAM : c->ink;
     unsigned nose = c->pet == GINGER ? c->ink : 0xff948b;
-    float x = 11.8f * f;
-    float y = 9.25f - r->rest * 1.6f - r->mouth * 2.3f - f * f;
-    float width = (.58f + .42f * maxf(v, 0)) * visible;
+    float profile = smooth((__builtin_fabsf(f) - .58f) * 2.4f);
+    float x = (11.8f + 2.45f * profile) * f;
+    float y = 9.25f - r->rest * 1.6f - r->mouth * 2.3f - 2.15f * f * f;
+    float width = (.85f + .15f * maxf(v, 0)) * visible;
     // A whisker needs enough coverage to survive the small desktop raster.
     float weight = clamp(100.f / c->size - .5f);
     float call = r->mouth;
     if (call > .01f) {
-        oval(c, x, y + 2 + 2.7f * call, 3.8f * width, 4.35f * call, 0x7f3440);
-        oval(c, x, y + 2 + 4.4f * call, 2.5f * width, 2.1f * call, PINK);
+        float jaw = x - 2.85f * profile * f;
+        oval(c, jaw, y + 2 + 2.7f * call, 3.8f * width, 4.35f * call, 0x7f3440);
+        oval(c, jaw, y + 2 + 4.4f * call, 2.5f * width, 2.1f * call, PINK);
     }
     for (int side = -1; side <= 1; side += 2) {
         // The far cheek disappears around the head before the near one.
@@ -618,17 +620,17 @@ static void muzzle(Canvas *c, Rig *r) {
         if (cheek <= 0)
             continue;
         float w = side * cheek;
-        float tip = y + 2 - r->happy;
+        float tip = y + 2 - r->happy - 1.05f * profile;
         begin(c, x, y + .45f);
-        curve(c, x + 1.7f * w, y + 3.5f, x + 3.5f * w, tip - .2f);
+        curve(c, x + (1.7f - 1.2f * profile) * w, y + 3.5f, x + 3.5f * w, tip - .2f);
         curve(c, x + 4.4f * w, tip - .6f, x + 4.1f * w, tip + .35f);
-        curve(c, x + 2.5f * w, y + 5.4f, x, y + 2.1f);
+        curve(c, x + 2.5f * w, y + 5.4f - 1.7f * profile, x - .32f * f * profile, y + 2.1f);
         fill(c, line_color);
 
-        float root = maxf(-14, minf(14, 11 * f + side * 10.1f));
+        float root = maxf(-14, minf(14, (11 + 3.5f * profile) * f + side * 10.1f));
         float span = side * (9.6f - 3 * r->rest - 2 * f * f) * cheek;
         for (int j = -1; j <= 1; j += 2) {
-            float base = 9.35f + 1.2f * j - r->rest * 2.1f;
+            float base = 9.35f - 1.8f * profile + 1.2f * j - r->rest * 2.1f;
             capsule(c, (Point){root, base}, (Point){root + span, base + j * 1.9f * cheek},
                     (.51f + .36f * weight) * cheek, (.15f + .2f * weight) * cheek,
                     c->pet == SEAL ? c->ink : line_color);
@@ -696,12 +698,12 @@ static void face(Canvas *c, Rig *r, float t) {
         float depth = .866f * v - .5f * side * f;
         if (depth < -.1f)
             continue;
-        float x = 12.6f * f + 7.35f * side * v;
-        float y = 1.45f + 1.15f * depth;
+        float x = (12.6f - 1.45f * f * f) * f + 7.35f * side * v;
+        float y = 1.45f + 1.15f * depth - .85f * f * f;
         float w = smooth((depth + .09f) * 2.2f) * (.46f + .54f * smooth(depth));
         if (c->pet == FOX) {
             x = 8.2f * (f + side * v);
-            y -= 1;
+            y = .45f + 1.15f * depth;
             w = smooth((depth + .1f) * 2);
         }
         unsigned iris = dark ? c->eye : c->ink;
@@ -856,8 +858,10 @@ static void limb(Canvas *c, Outline *o, Rig *r, int i, int far) {
     }
     stroke(o, a, knee, i < 2 ? 8.4f : 6.9f, 5.35f, 4, color);
     stroke(o, knee, paw, 5.1f, 4.7f, 2.5f, color);
-    if (c->pet == SEAL)
+    if (c->pet == SEAL) {
         color = c->mark;
+        stroke(o, lerp(knee, paw, .68f), paw, 4.9f, 4.7f, .25f, color);
+    }
     Point toe = {paw.x + 2.8f * r->fx, paw.y + .6f};
     stroke(o, paw, toe, 5.15f, 4.7f, 1.6f, color);
 }
@@ -957,15 +961,20 @@ static void head_details(Canvas *c, Rig *r) {
     float visible = (1 - r->rest) * (1 - r->fold) * (1 - r->dizzy);
     float facing = smooth((r->fy + .4f) * 2.4f) * (1 - r->fold);
     if (c->pet == SEAL && facing > 0) {
-        // The dark mask wraps toward the near eye as the nose turns.
-        float x = 8.2f * r->fx;
-        float w = (13.8f - 6 * profile) * facing;
-        begin(c, x - w, 1);
-        curve(c, x - w, -11, x, -6);
-        curve(c, x + w, -11, x + w, 1);
-        curve(c, x + w, 13.8f, x, 14);
-        curve(c, x - w, 13.8f, x - w, 1);
-        fill(c, c->mark);
+        // The two lobes follow the brow while the chin tapers toward the nose.
+        float x = 9.5f * r->fx;
+        float w = (14.6f - 7.9f * profile * profile) * facing;
+        float chin = 15.3f - 3.1f * profile;
+        for (int layer = 0; layer < 3; layer++) {
+            float span = w * (1 - .046f * layer);
+            float top = -12.6f + 1.3f * layer;
+            begin(c, x, -7.5f + layer);
+            curve(c, x + span * .86f, top, x + span, 1);
+            curve(c, x + span, chin * .92f, x + 3 * r->fx, chin - layer * .38f);
+            curve(c, x - span, chin * .92f, x - span, 1);
+            curve(c, x - span * .86f, top, x, -7.5f + layer);
+            paint(c, c->mark, (unsigned)((100 + layer * 75) * facing));
+        }
     }
     float behind = smooth((r->fy - .7f) * 4) * smooth((r->head.y - r->tail[12].y - 16) * .2f);
     accent(c, (Point){-6.5f, -14.3f}, (Point){0, -16.7f}, (Point){6.5f, -14.3f}, 0, .76f,
@@ -989,7 +998,7 @@ static void head_details(Canvas *c, Rig *r) {
         curve(c, ear.x + 1.5f, ear.y + 4, base + 5, -12);
         curve(c, ear.x + .65f, ear.y + 5.5f, ear.x, ear.y + 5.5f);
         curve(c, ear.x - 1, ear.y + 5, base - 5, -12);
-        paint(c, c->mark, (unsigned)(show * 255));
+        paint(c, c->pet == SEAL ? c->shade : c->mark, (unsigned)(show * 255));
     }
 }
 
@@ -1033,22 +1042,30 @@ static void fox_ears(Canvas *c, Rig *r) {
     }
 }
 
-static void cat_head(Canvas *c, Outline *o, Rig *r, Matrix skull) {
-    // A broad cheek line narrows into the crown as the head turns.
-    float radius = 14.4f - 1.5f * r->fold - .8f * r->rest;
-    float cheeks = 2.1f + 2.1f * __builtin_fabsf(r->fy);
-    stroke(o, map(skull, -cheeks, 1.8f), map(skull, cheeks, 1.8f), radius, radius, 3, c->fur);
-    stroke(o, r->head, map(skull, 0, -3.4f), radius, radius - 1.9f, 4, c->fur);
+static void cat_ears(Canvas *c, Outline *o, Rig *r, Matrix skull) {
+    unsigned color = c->pet == SEAL ? c->mark : c->fur;
     for (int side = -1; side <= 1; side += 2) {
         float x;
         Point tip = ear_tip(r, side, &x);
         Point base = map(skull, x, -7);
         Point end = map(skull, tip.x, tip.y);
         Point mid = lerp(base, end, .55f);
-        unsigned color = c->pet == SEAL ? c->mark : c->fur;
         stroke(o, base, mid, 8.2f, 4.8f, 4.2f, color);
         stroke(o, mid, end, 4.8f, 1.4f, .45f, color);
     }
+}
+
+static void cat_head(Canvas *c, Outline *o, Rig *r, Matrix skull) {
+    // Chai's cream crown overlaps the bases of the dark ears.
+    if (c->pet == SEAL)
+        cat_ears(c, o, r, skull);
+    // A broad cheek line narrows into the crown as the head turns.
+    float radius = 14.4f - 1.5f * r->fold - .8f * r->rest;
+    float cheeks = 2.1f + 2.1f * __builtin_fabsf(r->fy);
+    stroke(o, map(skull, -cheeks, 1.8f), map(skull, cheeks, 1.8f), radius, radius, 3, c->fur);
+    stroke(o, r->head, map(skull, 0, -3.4f), radius, radius - 1.9f, 4, c->fur);
+    if (c->pet != SEAL)
+        cat_ears(c, o, r, skull);
 }
 
 static void outline(Canvas *c, Rig *r, float t, int action) {
