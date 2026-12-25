@@ -42,9 +42,28 @@ static void check_muzzle(int pet) {
     assert(left && middle && right);
 }
 
+// Measure the connected body at the centerline, excluding the translucent shadow.
+static int width_at(const unsigned *row) {
+    int l = 50, r = 50;
+    while (l > 0 && row[l - 1] >> 31)
+        l--;
+    while (r < 100 && row[r] >> 31)
+        r++;
+    return r - l;
+}
+
+static void check_sitting_shape(int pet) {
+    const unsigned *p = kin_preview(100, pet, SIT, 0, 0, 1);
+    int shoulders = width_at(p + 58 * 100);
+    int haunches = width_at(p + 68 * 100);
+    assert(shoulders > 20 && haunches >= shoulders + 4);
+}
+
 int main(void) {
-    for (int pet = 0; pet < PET_COUNT; pet++)
+    for (int pet = 0; pet < PET_COUNT; pet++) {
+        check_sitting_shape(pet);
         check_muzzle(pet);
+    }
     check_pupils(GINGER);
     check_pupils(SNOW);
     for (int pet = 0; pet < PET_COUNT; pet++) {
