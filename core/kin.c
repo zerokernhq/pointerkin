@@ -12,7 +12,8 @@ static const struct {
                          [ROLL] = {24, .64f}};
 static struct {
     Transition transition;
-    int started, pet, action, held, once, reversals, sounded, reverse, dragging, queued;
+    int started, pet, action, held, once, reversals, reverse, dragging, queued;
+    enum { PENDING, READY, EXPIRED } cue;
     float x, y, px, py, facing, look, age, clock, rest, speed, press_x, press_y;
     float heading_x, heading_y, vx, vy, bend, scale, pace;
     float shake_time, stroke_x, stroke_y, cooldown;
@@ -32,7 +33,7 @@ static void change(int action) {
             gait && moving ? state.age * clips[action].seconds / clips[state.action].seconds : 0;
         state.action = action;
         state.queued = 0;
-        state.sounded = 0;
+        state.cue = PENDING;
     }
 }
 
@@ -51,7 +52,8 @@ void kin_play(int action) {
     state.queued = 0;
     change(action);
     state.age = 0;
-    state.sounded = state.reverse = 0;
+    state.cue = PENDING;
+    state.reverse = 0;
     state.rest = action == LIE_DOWN ? 8 : action == SLEEP ? 8 + clips[LIE_DOWN].seconds : 0;
     state.once = action != LIE_DOWN && action != SLEEP;
 }
@@ -70,14 +72,15 @@ void kin_pet(int pet) {
 
 // Count deliberate reversals, ignoring tiny corrections within a stroke.
 static void shake(float dx, float dy, float size) {
-    if (state.cooldown > 0 || state.held || state.dragging)
+    if (state.cooldown > 0 || state.held || state.dragging || length(dx, dy) < 1)
         return;
+    // Bound the time between turns, not just between motion samples.
+    const float window = .23f;
     if (state.shake_time <= 0) {
         state.reversals = 0;
         state.stroke_x = state.stroke_y = 0;
+        state.shake_time = window;
     }
-    if (length(dx, dy) < 1)
-        return;
     float travel = length(state.stroke_x, state.stroke_y);
     if (travel > size * .27f &&
         dx * state.stroke_x + dy * state.stroke_y < -travel * .6f * length(dx, dy)) {
@@ -89,10 +92,10 @@ static void shake(float dx, float dy, float size) {
             return;
         }
         state.stroke_x = state.stroke_y = 0;
+        state.shake_time = window;
     }
     state.stroke_x += dx;
     state.stroke_y += dy;
-    state.shake_time = .23f;
 }
 
 static void react(int buttons, float x, float y, float size) {
@@ -192,6 +195,19 @@ static int behavior(float size) {
     return IDLE;
 }
 
+// A cue is available only on its contact frame, even when the host is muted.
+static void update_cue(void) {
+    if (state.cue == READY)
+        state.cue = EXPIRED;
+    if (state.cue != PENDING)
+        return;
+    float impact = state.action == PAW_BOTH                                  ? .27f
+                   : (state.action == PAW_LEFT || state.action == PAW_RIGHT) ? .21f
+                                                                             : 0;
+    if (state.age >= impact)
+        state.cue = READY;
+}
+
 void kin_tick(float dt, float x, float y, int buttons, int size) {
     if (size < 1 || size > 8192 || !(x >= -1e6f && x <= 1e6f && y >= -1e6f && y <= 1e6f))
         return;
@@ -280,6 +296,7 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
             next = SLEEP;
         change(next);
     }
+    update_cue();
 }
 
 float kin_phase(void) { return state.age / clips[state.action].seconds; }
@@ -293,15 +310,9 @@ int kin_action(void) { return state.action; }
 int kin_roll_sign(void) { return state.reverse ? -1 : 1; }
 
 const unsigned char *kin_sound(void) {
-    if (state.sounded)
+    if (state.cue != READY)
         return 0;
-    // Time the tap to contact, after the lifting pose.
-    float impact = state.action == PAW_BOTH                                  ? .27f
-                   : (state.action == PAW_LEFT || state.action == PAW_RIGHT) ? .21f
-                                                                             : 0;
-    if (state.age < impact)
-        return 0;
-    state.sounded = 1;
+    state.cue = EXPIRED;
     return synthesize(state.action, state.pet);
 }
 

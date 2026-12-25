@@ -29,6 +29,26 @@ static void check_sounds(void) {
     }
 }
 
+static void check_unmute(void) {
+    // The desktop skips sound polling while muted.
+    kin_play(PURR);
+    idle(2, 375);
+    assert(kin_action() == PURR && !kin_sound());
+    kin_play(MEOW);
+    kin_tick(.016f, 375, 100, 0, 80);
+    assert(kin_sound() && !kin_sound());
+}
+
+static void check_slow_turns(void) {
+    // Walk back and forth with one second between reversals.
+    kin_pet(MIDNIGHT);
+    for (int i = 0; i < 360; i++) {
+        int t = i % 120;
+        kin_tick(1.f / 60, 375 + 2 * (t < 60 ? t : 120 - t), 100, 0, 80);
+        assert(kin_action() != SPIN && kin_action() != PURR);
+    }
+}
+
 static void check_motion(void) {
     for (int d = 0; d < 8; d++) {
         const float dirs[8][2] = {{1, 0},  {.7071f, .7071f},   {0, 1},  {-.7071f, .7071f},
@@ -182,5 +202,7 @@ int main(void) {
             contacts++;
     }
     assert(contacts == 2);
+    check_unmute();
+    check_slow_turns();
     puts("behavior checks passed");
 }
