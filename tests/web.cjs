@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { readFileSync, statSync } = require("node:fs");
 const { createHash } = require("node:crypto");
 const { join } = require("node:path");
+const { test } = require("node:test");
 
 const web = join(__dirname, "..", "web");
 const read = (file) => readFileSync(join(web, file), "utf8");
@@ -59,3 +60,38 @@ for (const pet of pets) {
     );
   }
 }
+
+test("download totals use a fixed public release without visitor credentials", async (t) => {
+  const { default: api } = await import("../api/downloads.mjs");
+  const request = new Request("https://example.org/api/downloads?tag=other", {
+    headers: { Cookie: "visitor=test" },
+  });
+  const upstream = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(
+      url,
+      "https://api.github.com/repos/zerokernhq/pointerkin/releases/latest",
+    );
+    assert.deepEqual(options.headers, { "User-Agent": "Pointerkin" });
+    return Response.json({
+      tag_name: "v1",
+      assets: [
+        { name: "pointerkin-linux-x64", state: "uploaded", download_count: 2 },
+        { name: "partial", state: "new", download_count: 3 },
+      ],
+    });
+  });
+  assert.equal(
+    (await api.fetch(new Request(request, { method: "POST" }))).status,
+    405,
+  );
+  assert.equal(upstream.mock.callCount(), 0);
+  const response = await api.fetch(request);
+  assert.deepEqual(await response.json(), {
+    tag: "v1",
+    counts: { "pointerkin-linux-x64": 2 },
+  });
+  upstream.mock.mockImplementation(
+    async () => new Response(null, { status: 403 }),
+  );
+  assert.equal((await api.fetch(request)).status, 503);
+});

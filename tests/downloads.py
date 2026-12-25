@@ -12,7 +12,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tools.serve import Server
+from tools.serve import Server, snapshot
 
 
 def request(path, method="GET"):
@@ -100,6 +100,17 @@ with TemporaryDirectory() as tmp:
             fetch.call_args.args[0]
             == "https://api.github.com/repos/zerokernhq/pointerkin/releases/latest"
         )
+        fetch.side_effect = lambda *_args, **_kwargs: BytesIO(json.dumps(release).encode())
+        assert snapshot("v1.2.3") == {
+            "tag": "v1.2.3",
+            "files": {binary: 1024, dmg["name"]: 1024, windows["name"]: 1024},
+        }
+        try:
+            snapshot("v1.2.2")
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("Site build accepted an unexpected tag")
         server.refresh_at = 0
         fetch.side_effect = TimeoutError()
         assert metadata() == {}

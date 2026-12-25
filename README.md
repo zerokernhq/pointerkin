@@ -5,7 +5,7 @@
 <p align="center">
   <strong>Five cats and one fox for your desktop</strong><br>
   A <a href="https://zerokernhq.tech/">ZeroKernHQ</a> product<br>
-  <a href="#choose-your-build">Downloads</a> · <a href="#gestures">Gestures</a> · <a href="#performance">Performance</a> · <a href="#build-and-test">Build and test</a> · <a href="LICENSE">MIT</a>
+  <a href="https://pointerkin.zerokernhq.tech/#playground">Playground</a> · <a href="#choose-your-build">Downloads</a> · <a href="#gestures">Gestures</a> · <a href="#performance">Performance</a> · <a href="#build-and-test">Build and test</a> · <a href="LICENSE">MIT</a>
 </p>
 
 Your companion follows the pointer, swats at clicks and curls up when you stop moving. The desktop overlay lets clicks and drags reach the app underneath. The companion hides the system pointer by default where supported. Pause or quit to bring it back.
@@ -18,15 +18,15 @@ The playground draws the same poses in a browser using WebAssembly. The native a
 
 ## Choose your build
 
-Desktop files and `SHA256SUMS` come from [Pointerkin releases on GitHub](https://github.com/zerokernhq/pointerkin/releases). In the playground, open **Downloads** for availability and first run instructions. If no public build is available, use **Try playground** or [build from source](#build-and-test).
+Download one file for your system and [check its SHA-256 hash](#verify-a-download) against the [release checksums](https://github.com/zerokernhq/pointerkin/releases/latest/download/SHA256SUMS).
 
-| Platform                                   | File                         | What to expect                                   |
-| ------------------------------------------ | ---------------------------- | ------------------------------------------------ |
-| Windows 10 version 1703 or later, x64      | `pointerkin-windows-x64.exe` | Portable app with a tray menu                    |
-| Linux x86-64 with X11                      | `pointerkin-linux-x64`       | Native executable with a control window          |
-| macOS 11 or later, Apple silicon and Intel | `pointerkin-macos.command`   | Local builder requiring Apple Command Line Tools |
+| Platform                                   | File                                                                                                              | What to expect                   |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Windows 10 version 1703 or later, x64      | [Windows EXE](https://github.com/zerokernhq/pointerkin/releases/latest/download/pointerkin-windows-x64.exe)       | Portable app with a tray menu    |
+| Linux x86-64 with X11                      | [Linux executable](https://github.com/zerokernhq/pointerkin/releases/latest/download/pointerkin-linux-x64)        | Native app with a control window |
+| macOS 11 or later, Apple silicon and Intel | [Universal DMG](https://github.com/zerokernhq/pointerkin/releases/latest/download/pointerkin-macos-universal.dmg) | Drag the app to Applications     |
 
-**Preview builds are unsigned and distributed outside the Microsoft Store and Mac App Store.** [Verify your file](#verify-a-download) before opening it. Stop if the hash differs, the OS reports damage, a security policy blocks the app or a scanner detects a threat. Keep security protections enabled.
+**The apps are unsigned and distributed outside the Microsoft Store and Mac App Store.** Stop if the hash differs, the OS reports damage, a security policy blocks the app or a scanner detects a threat. Keep security protections enabled.
 
 ### Windows
 
@@ -49,19 +49,11 @@ Click a portrait or press **1** Maple, **2** Ink, **3** Pearl, **4** Mist, **5**
 
 ### macOS
 
-Choose **macOS** to see which file is available. If the release contains a tested `pointerkin-macos-universal.dmg`, open the verified disk image and drag Pointerkin to Applications.
-
-If only `pointerkin-macos.command` is available, it builds the app locally. This route has not been tested on macOS. Install [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install` if needed. Verify the checksum and review the script before running it in Terminal from your download folder.
-
-```sh
-sh pointerkin-macos.command
-```
-
-The builder includes the Mac sources and icons. It runs `make macos` in a new folder beside the download and reveals `Pointerkin.app` in Finder. Move the app to Applications, open it and use the menu bar icon to change companions or quit.
+Open the verified disk image and drag Pointerkin to Applications. Use the menu bar icon to switch companions, pause or quit.
 
 From a checkout, use `make macos` and `open build/Pointerkin.app`. Run `make test-macos` in a graphical session before creating the disk image with `make dmg`.
 
-The preview has no Developer ID signature or Apple notarization. For an unverified developer warning on a trusted build, see [Apple’s guidance](https://support.apple.com/en-us/102445) on **System Settings** → **Privacy & Security** → **Open Anyway**.
+The app has no Developer ID signature or Apple notarization. For an unverified developer warning on a trusted build, see [Apple’s guidance](https://support.apple.com/en-us/102445) on **System Settings** → **Privacy & Security** → **Open Anyway**.
 
 ## Gestures
 
@@ -103,7 +95,7 @@ Response measures the time from a simulated pointer move to the first overlay wi
 
 Pointerkin processes pointer position, mouse buttons and wheel events in memory. The desktop app has no telemetry, network client, startup registration or saved pointer history. It does not inspect documents, window titles, clipboard contents or screenshots. Pause hides the companion and stops pointer monitoring. Quit ends the process.
 
-The playground uses local fonts, artwork and code. Pointer movement and audio stay in the browser. The preview server checks the latest public GitHub release at most once every five minutes. It sends no visitor details to GitHub. The total sums GitHub’s download counts for the desktop files in that release, including the Mac builder. Repeat downloads can count again. The total cannot establish how many people installed the app.
+The playground uses local fonts, artwork and code. Pointer movement and audio stay in the browser. The site requests aggregate download counts from GitHub through a cached server endpoint. The total covers the desktop files in the displayed release. Repeat downloads can count again. The total cannot establish how many people installed the app.
 
 Pointerkin sets no tracking cookies, stores no browser fingerprints and keeps no access logs. Hosting providers receive web requests and GitHub handles requests for release files.
 
@@ -123,7 +115,6 @@ On Linux or macOS run the matching command and look for the filename followed by
 
 ```sh
 grep '  pointerkin-linux-x64$' SHA256SUMS | sha256sum --check
-grep '  pointerkin-macos\.command$' SHA256SUMS | shasum -a 256 --check
 grep '  pointerkin-macos-universal\.dmg$' SHA256SUMS | shasum -a 256 --check
 ```
 
@@ -153,7 +144,8 @@ To prepare local release files, run `python3 tools/package.py` in a clean Git ch
 - Gesture timing lives in `core/kin.c`, rendering in `core/art.c` and sound in `core/sound.c`. The desktop hosts live in `desktop/` and the playground in `web/`.
 - Keep character artwork original. Test the smallest cursor size, all directions and interruptions when changing animation. For desktop changes, check click-through, pause, monitor changes and exit on the affected platform.
 - Run `make test` and the affected builds. Format C and Objective-C with clang-format and web files with Prettier. Include the tested OS, reproduction steps and relevant screenshots in a pull request.
-- The [verification workflow](.github/workflows/verify.yml) checks X11, Windows and macOS. It assembles individual files in the internal `release-files` artifact after the native jobs succeed. It does not publish releases. For an approved release, attach the verified files individually with `LICENSE` and `SHA256SUMS` to the same GitHub release. The site only enables links for published files when the release includes checksums.
+- The [verification workflow](.github/workflows/verify.yml) checks X11, Windows and macOS. It assembles individual files in the internal `release-files` artifact after the native jobs succeed. It does not publish releases. For an approved release, upload the EXE, Linux binary, universal DMG and license with a checksum manifest covering exactly those files.
+- After publishing, run `make site TAG=v0.1.0` with the current release tag in a clean checkout. Deploy `dist/public` as static assets and `dist/api/downloads.mjs` at `/api/downloads`. The site pins all downloads and checksums to that tag and keeps them available if the counter is offline.
 
 ## Credits and license
 

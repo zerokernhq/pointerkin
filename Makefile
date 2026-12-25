@@ -8,12 +8,20 @@ CORE = core/kin.c core/art.c core/sound.c
 ENGINE = $(CORE) core/kin.h
 EXPORTS = kin_sound kin_roll_sign kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_phase kin_time kin_facing kin_look kin_frames kin_duration kin_render kin_preview
 
-.PHONY: all linux windows macos dmg web test test-macos serve
+.PHONY: all linux windows macos dmg web site test test-macos serve
 all: linux web
 linux: build/pointerkin
 windows: build/pointerkin.exe
 macos: build/Pointerkin.app/Contents/MacOS/Pointerkin
 web: web/kin.wasm
+
+# Both hosts serve the same static files. Only the optional counter needs a function.
+site: web
+	mkdir -p dist/public dist/api
+	python3 tools/serve.py --snapshot "$(TAG)" > dist/release.json
+	mv dist/release.json dist/public/release.json
+	cp $(shell git ls-files web/) web/kin.wasm dist/public/
+	cp api/downloads.mjs dist/api/
 
 build:
 	mkdir -p $@

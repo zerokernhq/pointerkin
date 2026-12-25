@@ -482,6 +482,20 @@ function showDownloads(platform) {
   if (engine) sync();
 }
 
+async function downloadCount(tag, files) {
+  const response = await fetch("./api/downloads");
+  if (!response.ok) return;
+  const data = await response.json();
+  if (data.tag !== tag || !data.counts) return;
+  let total = 0;
+  for (const file of Object.keys(files)) {
+    const count = data.counts[file];
+    if (!Number.isSafeInteger(count) || count < 0) return;
+    total += count;
+  }
+  return total;
+}
+
 async function loadRelease() {
   if (location.protocol === "file:") return;
   try {
@@ -492,8 +506,7 @@ async function loadRelease() {
       typeof tag !== "string" ||
       !/^[a-z0-9][a-z0-9._+-]{0,127}$/i.test(tag) ||
       !files ||
-      !Number.isSafeInteger(downloads) ||
-      downloads < 0
+      typeof files !== "object"
     )
       return;
     // Pin every file and its checksums to the same release even during an update.
@@ -527,9 +540,7 @@ async function loadRelease() {
       missing.querySelector("small").textContent =
         "Unavailable in this release";
     }
-    repo.title = "Pointerkin on GitHub";
-    repo.setAttribute("aria-label", repo.title);
-    byId("availability").textContent = "Download from GitHub Releases";
+    byId("availability").textContent = "GitHub Release " + tag;
     byId("try-now").hidden = true;
     for (const link of document.querySelectorAll(".checksums")) {
       link.href = base + "SHA256SUMS";
@@ -537,13 +548,17 @@ async function loadRelease() {
     }
     byId("license").href = repo.href + "/blob/" + version + "/LICENSE";
     byId("license").hidden = false;
-    byId("total").textContent =
-      downloads.toLocaleString() +
-      (downloads === 1 ? " download" : " downloads");
-    byId("total").title = "GitHub downloads for the latest release";
+    // Production ships the release manifest with the site so API outages
+    // cannot disable downloads. The local server already provides the count.
+    const total = byId("total");
+    total.textContent = tag;
+    const count = downloads ?? (await downloadCount(tag, files));
+    if (!Number.isSafeInteger(count) || count < 0) return;
+    total.textContent =
+      count.toLocaleString() + (count === 1 ? " download" : " downloads");
+    total.title = "GitHub downloads for " + tag;
   } catch {
-    // Stay playable offline without advertising an unverified download.
-    byId("availability").textContent = "Downloads unavailable right now";
+    // Keep the existing GitHub links if the site is offline.
   }
 }
 

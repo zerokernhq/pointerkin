@@ -120,11 +120,23 @@ class Handler(SimpleHTTPRequestHandler):
         return super().send_head()
 
 
+def snapshot(tag):
+    release = latest_release()
+    if not tag or release.get("tag") != tag:
+        raise SystemExit("Expected TAG to match the latest public GitHub release")
+    # Counts change after deployment. Only pin the verified tag and asset sizes.
+    return {"tag": tag, "files": release["files"]}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--directory", type=Path, default=ROOT / "web")
+    parser.add_argument("--snapshot", metavar="TAG", help="Print a static release manifest")
     args = parser.parse_args()
+    if args.snapshot is not None:
+        print(json.dumps(snapshot(args.snapshot)))
+        sys.exit()
     with Server(args.port, args.directory.resolve()) as server:
         print(f"Serving http://127.0.0.1:{server.server_port}/", flush=True)
         server.serve_forever()
