@@ -1,0 +1,38 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 clang-18 lld-18 libxft-dev libxext-dev libxi-dev libxrandr-dev xvfb xdotool xauth
+      - run: make test linux windows web
+      - run: xvfb-run -a timeout 15 tests/x11.sh
+      - run: node --check web/app.js
+      - run: python3 tools/package.py
+      - run: cd web/downloads && sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portable
+          path: web/downloads/
+  apple:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make test macos
+      - run: |
+          plutil -lint build/Pointerkin.app/Contents/Info.plist
+          lipo -verify_arch arm64 x86_64 build/Pointerkin.app/Contents/MacOS/Pointerkin
+          ditto -c -k --keepParent build/Pointerkin.app build/pointerkin-macos.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: build/pointerkin-macos.zip
