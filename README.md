@@ -2,7 +2,7 @@
 
 # Pointerkin
 
-Choose Midnight (black), Ginger (orange tabby) or Snow (white). Each cat follows your pointer, chases yarn in the playground and curls up when you stop moving. The desktop apps and browser share a C renderer, gesture engine and locally generated sounds.
+Choose Midnight (black), Ginger (orange tabby) or Snow (white). Each cat follows your pointer, reacts to clicks and curls up when you stop moving. The desktop apps and browser share a C renderer, gesture engine and locally generated sounds.
 
 ## Run a preview build
 
@@ -53,9 +53,9 @@ xvfb-run -a timeout 15 tests/x11.sh
 make serve
 ```
 
-Open [the landing page](http://127.0.0.1:8080/) and choose **Try playground**. The cat replaces the pointer in the play area. Click either mouse button for a paw tap, middle-click for both paws, scroll to roll or drag the yellow yarn. Shake gently to purr or quickly to spin.
+Open [the landing page](http://127.0.0.1:8080/) and scroll to the playground or choose **Try playground** for the full screen view. Select a cat and click a pose to play the animation. In the play area the cat replaces the pointer. Click either mouse button for a paw tap, middle-click for both paws or scroll in the full screen view to roll. Shake gently to purr or quickly to spin.
 
-On a touchscreen, tap for the left paw, hold for the right, touch with two fingers to roll or three for both paws. Use **More** for additional actions and the settings button to adjust size and volume. Press M to mute or Space to pause when the play area has focus. Browsers can require a click or tap before audio starts. With reduced motion enabled, press Play to start.
+On a touchscreen, tap for the left paw, hold for the right, touch with two fingers to roll or three for both paws. Swipe through the poses on short screens. The settings button switches between cat selection and size and volume controls. Press M to mute or Space to pause when the play area has focus. Browsers can require a click or tap before audio starts. With reduced motion enabled, press Play to start.
 
 `make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC and Make, use `make windows WIN_CC=gcc`. Override `WASM_CC` to choose another Clang installation. The desktop executables do not load WebAssembly.
 
