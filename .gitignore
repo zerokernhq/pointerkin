@@ -1,0 +1,14 @@
+/build/
+/dist/
+/web/kin.wasm
+/web/downloads/
+node_modules/
+*.o
+*.obj
+*.pdb
+*.dSYM/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
