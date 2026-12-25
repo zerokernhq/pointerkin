@@ -19,16 +19,18 @@ for (const [, file] of assets) assert(statSync(join(web, file)).size > 0, file);
 // Only the GitHub release can supply downloads, never the playground directory.
 assert(!assets.some(([, url]) => url.startsWith("./downloads/")));
 assert(!html.match(/href="[^"]*pointerkin-(windows|macos|linux)/));
+const webOnly = process.argv.includes("--web-only");
 const packaged = join(__dirname, "..", "build", "downloads");
-const manifest = readFileSync(join(packaged, "SHA256SUMS"), "utf8")
-  .trim()
-  .split("\n");
+const manifest = webOnly
+  ? []
+  : readFileSync(join(packaged, "SHA256SUMS"), "utf8").trim().split("\n");
 for (const [file, magic] of [
   ["pointerkin-windows-x64.exe", "4d5a"],
   ["pointerkin-linux-x64", "7f454c46"],
   ["pointerkin-macos.command", "23212f62696e2f7368"],
 ]) {
   assert(html.includes(`data-file="${file}"`), file);
+  if (webOnly) continue;
   const bytes = readFileSync(join(packaged, file));
   assert(bytes.toString("hex", 0, magic.length / 2) === magic);
   const hash = createHash("sha256").update(bytes).digest("hex");
