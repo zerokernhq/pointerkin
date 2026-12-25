@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://pointerkin.zerokernhq.tech/#playground"><img src=".github/chase.png" width="720" alt="Pointerkin preview showing Ink chasing a golden dot, trading paw taps with Fern and rolling back"></a>
+  <a href="https://pointerkin.vercel.app/#playground"><img src=".github/chase.png" width="720" alt="Pointerkin preview showing Ink chasing a golden dot, trading paw taps with Fern and rolling back"></a>
 </p>
 
 <p align="center">
@@ -8,15 +8,15 @@
 </p>
 
 <p align="center">
-  <a href="https://pointerkin.zerokernhq.tech/?pet=ink#playground"><img src=".github/companions/ink.png" width="96" alt="Play with Ink the black cat"></a>
-  <a href="https://pointerkin.zerokernhq.tech/?pet=maple#playground"><img src=".github/companions/maple.png" width="96" alt="Play with Maple the orange tabby"></a>
-  <a href="https://pointerkin.zerokernhq.tech/?pet=pearl#playground"><img src=".github/companions/pearl.png" width="96" alt="Play with Pearl the white cat"></a>
-  <a href="https://pointerkin.zerokernhq.tech/?pet=mist#playground"><img src=".github/companions/mist.png" width="96" alt="Play with Mist the blue grey cat"></a>
-  <a href="https://pointerkin.zerokernhq.tech/?pet=chai#playground"><img src=".github/companions/chai.png" width="96" alt="Play with Chai the seal point cat"></a>
-  <a href="https://pointerkin.zerokernhq.tech/?pet=fern#playground"><img src=".github/companions/fern.png" width="96" alt="Play with Fern the red fox"></a>
+  <a href="https://pointerkin.vercel.app/?pet=ink#playground"><img src=".github/companions/ink.png" width="96" alt="Play with Ink the black cat"></a>
+  <a href="https://pointerkin.vercel.app/?pet=maple#playground"><img src=".github/companions/maple.png" width="96" alt="Play with Maple the orange tabby"></a>
+  <a href="https://pointerkin.vercel.app/?pet=pearl#playground"><img src=".github/companions/pearl.png" width="96" alt="Play with Pearl the white cat"></a>
+  <a href="https://pointerkin.vercel.app/?pet=mist#playground"><img src=".github/companions/mist.png" width="96" alt="Play with Mist the blue grey cat"></a>
+  <a href="https://pointerkin.vercel.app/?pet=chai#playground"><img src=".github/companions/chai.png" width="96" alt="Play with Chai the seal point cat"></a>
+  <a href="https://pointerkin.vercel.app/?pet=fern#playground"><img src=".github/companions/fern.png" width="96" alt="Play with Fern the red fox"></a>
 </p>
 
-<p align="center">Pick a pet to open the <a href="https://pointerkin.zerokernhq.tech/#playground">playground</a></p>
+<p align="center">Pick a pet to open the <a href="https://pointerkin.vercel.app/#playground">playground</a></p>
 
 ## Choose your build
 
@@ -62,7 +62,7 @@ Your companion follows the pointer while clicks and drags pass through. To see t
 
 The desktop app runs offline without telemetry or pointer history.
 
-[Performance](https://pointerkin.zerokernhq.tech/#performance) · [Build and contribute](AGENTS.md) · [MIT license](LICENSE) · A [ZeroKernHQ](https://zerokernhq.tech/) product
+[Performance](https://pointerkin.vercel.app/#performance) · [Build and contribute](AGENTS.md) · [MIT license](LICENSE)
 
 ## Credits
 

@@ -243,6 +243,9 @@ h1 svg {
   padding-inline: clamp(13px, 1.05vw, 20px);
   gap: 6px;
 }
+#total:empty {
+  display: none;
+}
 #total {
   display: inline-block;
   margin-left: 12px;
@@ -256,14 +259,6 @@ h1 svg {
   margin: 22px 0 0;
   color: #6a6158;
   max-width: none;
-}
-.platforms a {
-  color: var(--ink);
-  font-weight: 800;
-}
-.platforms a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 #performance {
   background: #fff0c9;
@@ -705,11 +700,8 @@ footer .brand {
     gap: 0 20px;
     font-size: 13px;
   }
-  footer .brand,
-  footer .brand + a {
-    flex-basis: 100%;
-  }
   footer .brand {
+    flex-basis: 100%;
     justify-content: center;
     margin-right: 0;
   }
