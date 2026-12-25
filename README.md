@@ -6,11 +6,29 @@ Choose Midnight (black), Ginger (orange tabby) or Snow (white). Each cat follows
 
 ## Run a preview build
 
-- **Windows x64** · Extract the ZIP and run `pointerkin.exe` on Windows 10 version 1703 or later. Click the notification area icon to switch cats, choose a size, play an action, pause or quit.
-- **Linux x86-64** · Extract the tarball and run `./pointerkin` in an X11 session. Use the control window or keys 1 (Ginger), 2 (Midnight) and 3 (Snow) to choose a cat, F1–F6 for actions, F7–F9 for size, Space to pause and Q to quit. Minimize the controls to keep the companion running. Requires X11, Xext, Xi, Xrandr, Xft and a system sans-serif font. Native Wayland tracking is unsupported.
-- **macOS** · With Xcode Command Line Tools installed, run `make macos` then `open build/Pointerkin.app`. The universal app targets macOS 11 or later and uses a menu bar icon. This host still needs testing on a Mac.
+Pointerkin previews are distributed directly outside the Microsoft Store and Mac App Store. The archives are unsigned. Only proceed if you trust the source and have [verified the download](#verify-a-download). Stop if the checksum differs, a file appears damaged, your device blocks it by policy or a scanner detects a threat. Keep security protections enabled.
 
-Preview binaries are unsigned. Linux testing used Ubuntu 24.04 with Xvfb. Windows testing used Wine. Do not override operating system security warnings. You can build from reviewed source instead.
+### Windows x64
+
+1. On Windows 10 version 1703 or later, extract the ZIP. Right-click `pointerkin.exe` and choose [Scan with Microsoft Defender](https://support.microsoft.com/en-us/windows/experience/scan-an-item-with-windows-security) under **Show more options** if needed.
+2. Open `pointerkin.exe` as a regular user. If [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app#step-6-handle-smartscreen-for-new-apps) only warns about an unrecognized app, select **More info** and check the filename. The publisher will be unknown. Only for a trusted, verified copy with a clean scan, choose **Run anyway** if offered. If [Smart App Control](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions) blocks it, stop.
+3. Click the notification area icon to switch cats, choose a size, play an action, pause or quit.
+
+### Linux x86-64
+
+Extract the tarball and run `./pointerkin` as your normal user in an X11 session. If extraction lost the executable bit, run `chmod u+x ./pointerkin` on the verified file. Requires X11, Xext, Xi, Xrandr, Xft and a system sans-serif font. Native Wayland tracking is unsupported.
+
+Use the control window or keys 1 (Ginger), 2 (Midnight) and 3 (Snow) to choose a cat, F1–F6 for actions, F7–F9 for size, Space to pause and Q to quit. Minimize the controls to keep the companion running.
+
+### macOS from source
+
+The universal target requires macOS 11 or later. The site offers source only. There is no Developer ID signature or Apple notarization for this preview.
+
+1. With Xcode Command Line Tools installed, review the source, then run `make macos` and `open build/Pointerkin.app` from the project root.
+2. If macOS only reports an unverified developer for your trusted local build, open **System Settings** and select **Privacy & Security**. Choose **Open Anyway** if available and confirm as described in [Apple’s guidance](https://support.apple.com/en-us/102445).
+3. Use the menu bar icon to change settings or quit. Run `make test-macos` in a graphical session to check the bundle, launch and quit.
+
+### Controls
 
 Move slowly or quickly, reverse direction several times, click either button, middle-click, drag or scroll. Hold the pointer still to see the companion sit, lie down and sleep. Sound starts muted on desktop. Use Sound in the Windows or macOS menu, or M in the Linux control window. Linux audio requires `libpulse-simple.so.0` with a PulseAudio or compatible PipeWire server. Mouse events continue to reach the window underneath. The desktop keeps the system pointer visible for precise work. Windows checks for volume keys, Linux responds to volume keys delivered to its focused controls, and macOS listens for output volume or mute changes. These may trigger a meow depending on the device and operating system.
 
@@ -28,15 +46,15 @@ Windows PowerShell, from the download directory
 
 ```powershell
 $file = 'pointerkin-windows-x64.zip'
-$expected = (Get-Content .\SHA256SUMS | Where-Object { $_.EndsWith("  $file") }) -split '\s+'
-if ((Get-FileHash -Algorithm SHA256 $file).Hash -ne $expected[0]) { throw 'Checksum mismatch' }
+$hash = (Get-FileHash -Algorithm SHA256 $file -ErrorAction Stop).Hash
+if ((Get-Content .\SHA256SUMS) -notcontains "$hash  $file") { throw 'Checksum mismatch' }
 ```
 
-Linux and macOS, respectively
+On Linux check the archive or on macOS check the source ZIP. Look for the exact filename followed by `OK`.
 
 ```sh
-sha256sum --check --ignore-missing SHA256SUMS
-shasum -a 256 pointerkin-source.zip
+grep '  pointerkin-linux-x64\.tar\.gz$' SHA256SUMS | sha256sum --check
+grep '  pointerkin-source\.zip$' SHA256SUMS | shasum -a 256 --check
 ```
 
 For an optional local malware scan, use ClamAV with current definitions. For example, run `clamscan --infected pointerkin-windows-x64.zip`. No file or hash submission to a third-party scanner is required.
@@ -57,14 +75,14 @@ Open [the landing page](http://127.0.0.1:8080/) and scroll to the playground or 
 
 On a touchscreen, tap for the left paw, hold for the right, touch with two fingers to roll or three for both paws. Swipe through the poses on short screens. The settings button switches between cat selection and size and volume controls. Press M to mute or Space to pause when the play area has focus. Browsers can require a click or tap before audio starts. With reduced motion enabled, press Play to start.
 
-`make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC and Make, use `make windows WIN_CC=gcc`. Override `WASM_CC` to choose another Clang installation. The desktop executables do not load WebAssembly.
+`make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC, binutils and Make, use `make windows WIN_CC=gcc WINDRES=windres`. Override `WASM_CC` to choose another Clang installation. The desktop executables do not load WebAssembly.
 
 ## Maintain and contribute
 
 - `core/kin.c` handles gesture recognition, timing and movement. `core/art.c` draws the cats for every platform and `core/sound.c` synthesizes short effects. The hosts in `desktop/` provide menus, input and transparent windows. The static site lives in `web/`.
 - Keep artwork original and document rights for contributions. Add a behavior test when changing interaction logic. For animation changes, check the smallest desktop size and multiple directions in the playground. For host changes, check click-through, sleep, pause, monitor changes and exit on the affected platform.
 - Run `make test` and the affected builds. Format C and Objective-C with clang-format, and web source with Prettier. Include the tested OS, steps and relevant screenshots in a pull request. Keep local profiles, binaries and personal paths out of commits.
-- For release packaging, use a clean checkout on x64 Linux. Build with `make -B test linux windows web`, then run `python3 tools/package.py`. This generates download archives from the binaries and committed source plus a checksum manifest under `web/downloads/`. Serve the complete `web/` directory after packaging. The macOS workflow builds a separate artifact. Check native behavior, signatures and checksums before publishing.
-- The verification workflow builds and tests on Linux and macOS. It cross-compiles the Windows executable on Linux. It does not publish a release.
+- For release packaging, run `make test` and `python3 tools/package.py` in a clean Git checkout on x64 Linux. The script rebuilds all three targets, checks their formats and creates archives with a checksum manifest under `web/downloads/`. Serve the complete `web/` directory after packaging. A source ZIP can build the apps and playground but does not contain Git history or generated downloads.
+- The verification workflow exercises X11, checks the Windows archive and runs launch tests on Windows and macOS. It produces a separate Mac artifact and does not publish a release. Local testing here used Ubuntu 24.04 with Xvfb and Wine. Confirm native Windows and macOS behavior, signatures and checksums before release.
 
 Code and original character artwork are available under the [MIT license](LICENSE). The logo and landing page illustration were generated for Pointerkin with OpenAI image generation. The bundled fonts have separate licenses for [DM Sans](web/OFL-DMSans.txt) and [Fredoka](web/OFL-Fredoka.txt).

@@ -49,12 +49,11 @@
         <a draggable="false" class="brand" href="#home"
           ><img
             draggable="false"
-            src="./logo.png"
-            alt=""
-            width="54"
-            height="54"
-          />Pointerkin</a
-        >
+            src="./wordmark.png"
+            alt="Pointerkin"
+            width="192"
+            height="32"
+        /></a>
         <nav id="links" aria-label="Main">
           <a href="#playground">Playground</a>
           <a href="#performance">Performance</a>
@@ -132,7 +131,7 @@
                     </g></svg
                   >Memory in use
                 </dt>
-                <dd>6.4 <span>MiB</span></dd>
+                <dd>6.2 <span>MiB</span></dd>
               </div>
               <div>
                 <dt>
@@ -209,7 +208,7 @@
                   <div>
                     <dt>In motion</dt>
                     <dd>
-                      2.25% of one CPU core<br />6.36 MiB median resident memory
+                      2.50% of one CPU core<br />6.23 MiB median resident memory
                     </dd>
                   </div>
                 </dl>
@@ -418,7 +417,10 @@
               </button>
             </div>
           </div>
-          <p id="error" role="alert" hidden>Reload to start the playground</p>
+          <p id="error" role="alert" hidden>
+            Playground unavailable<br />
+            <button id="retry" class="textlink">Reload to try again</button>
+          </p>
         </section>
 
         <section id="faq" class="wrap">
@@ -438,8 +440,12 @@
                   <code>./pointerkin</code> on Linux X11
                 </p>
                 <p>
-                  Preview builds are unsigned so check the download against the
-                  SHA-256 checksums before running it
+                  These unsigned previews come directly from Pointerkin outside
+                  the Microsoft Store and Mac App Store
+                </p>
+                <p>
+                  Open Download free for checksums and first run steps<br />
+                  Stop if a checksum differs or your device reports a threat
                 </p>
               </div>
             </details>
@@ -490,12 +496,11 @@
         <a draggable="false" class="brand" href="#home"
           ><img
             draggable="false"
-            src="./logo.png"
-            alt=""
-            width="40"
-            height="40"
-          />Pointerkin</a
-        >
+            src="./wordmark.png"
+            alt="Pointerkin"
+            width="156"
+            height="26"
+        /></a>
         <a download href="./downloads/pointerkin-source.zip">Source code</a>
         <a download href="./downloads/SHA256SUMS">Checksums</a>
         <span>MIT license</span>
@@ -505,22 +510,85 @@
       <button class="close" id="close" aria-label="Close downloads">
         <svg><use href="#cross" /></svg>
       </button>
-      <h2 id="title">Take a cat home</h2>
-      <p>Choose your desktop build<br />Runs offline without an account</p>
-      <a download href="./downloads/pointerkin-windows-x64.zip"
-        >Windows <small>x64 ZIP</small><svg><use href="#down" /></svg
-      ></a>
-      <a download href="./downloads/pointerkin-linux-x64.tar.gz"
-        >Linux <small>x64 X11</small><svg><use href="#down" /></svg
-      ></a>
-      <a download href="./downloads/pointerkin-source.zip"
-        >Source code <small>Includes macOS build instructions</small
-        ><svg><use href="#down" /></svg
-      ></a>
-      <p>
-        Unsigned preview builds<br />Verify your download with the
-        <a download href="./downloads/SHA256SUMS">SHA-256 checksums</a>
-      </p>
+      <h2 id="title">Download Pointerkin</h2>
+      <div id="builds">
+        <p>
+          Unsigned previews distributed outside the Microsoft Store and Mac App
+          Store
+        </p>
+        <a download href="./downloads/pointerkin-windows-x64.zip"
+          >Windows <small>x64 ZIP</small><svg><use href="#down" /></svg
+        ></a>
+        <a download href="./downloads/pointerkin-linux-x64.tar.gz"
+          >Linux <small>x64 X11</small><svg><use href="#down" /></svg
+        ></a>
+        <a download href="./downloads/pointerkin-source.zip"
+          >Source code <small>Includes macOS build steps</small
+          ><svg><use href="#down" /></svg
+        ></a>
+        <p>
+          Check your archive against the<br />
+          <a download href="./downloads/SHA256SUMS">SHA-256 checksums</a>
+          before you open it
+        </p>
+        <section class="install" aria-label="First run instructions">
+          <details name="install">
+            <summary>First run on Windows</summary>
+            <div class="answer">
+              <p>
+                Extract the ZIP and right click <code>pointerkin.exe</code
+                ><br />
+                Choose <strong>Scan with Microsoft Defender</strong> under
+                <strong>Show more options</strong>
+              </p>
+              <p>
+                Open the verified app only if you trust the source and the scan
+                is clear
+              </p>
+              <p>
+                If SmartScreen only warns about an unrecognized app choose
+                <strong>More info</strong><br />
+                Check the filename and select <strong>Run anyway</strong> if
+                offered
+              </p>
+              <p>Use the tray icon to change cats or quit</p>
+            </div>
+          </details>
+          <details name="install">
+            <summary>First run on Linux</summary>
+            <div class="answer">
+              <p>
+                Extract the archive in an X11 session<br />Open a terminal in
+                the folder and run <code>./pointerkin</code> as your normal user
+              </p>
+              <p>
+                Minimize the controls to keep the cat on screen<br />Press Q in
+                the control window to quit
+              </p>
+            </div>
+          </details>
+          <details name="install">
+            <summary>Build on macOS</summary>
+            <div class="answer">
+              <p>
+                Source only with no Apple notarization<br />Review the code and
+                use Xcode Command Line Tools to run <code>make macos</code>
+              </p>
+              <p>Open <code>build/Pointerkin.app</code></p>
+              <p>
+                For an unverified developer warning on your trusted local build
+                go to <strong>System Settings</strong> then
+                <strong>Privacy &amp; Security</strong><br />Choose
+                <strong>Open Anyway</strong> if offered and confirm
+              </p>
+            </div>
+          </details>
+        </section>
+        <p>
+          Stop if a checksum differs or your device reports damage or malware<br />Keep
+          security protections on
+        </p>
+      </div>
     </dialog>
   </body>
 </html>

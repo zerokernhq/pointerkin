@@ -106,13 +106,11 @@ footer,
 }
 .brand {
   min-height: 44px;
-  gap: 8px;
-  font: 650 29px/1 var(--title);
-  letter-spacing: -0.025em;
 }
 .brand img {
   display: block;
-  margin-left: -0.12em;
+  max-width: 100%;
+  height: auto;
 }
 .top nav {
   gap: clamp(25px, 3.1vw, 54px);
@@ -324,7 +322,7 @@ summary::-webkit-details-marker {
   transform: rotate(45deg);
 }
 .method span:after,
-#faq summary:after {
+:is(#faq, .install) summary:after {
   transition: transform 220ms ease;
 }
 .method[open] span:after {
@@ -384,10 +382,10 @@ h2 {
 .textlink svg {
   transform: rotate(180deg);
 }
-#faq details {
+:is(#faq, .install) details {
   border-bottom: 1px solid #211e1b44;
 }
-#faq details:first-child {
+:is(#faq, .install) details:first-child {
   border-top: 1px solid #211e1b44;
 }
 #faq summary {
@@ -397,7 +395,7 @@ h2 {
   padding: 21px 0;
   gap: 16px;
 }
-#faq summary:after {
+:is(#faq, .install) summary:after {
   content: "";
   flex: none;
   width: 9px;
@@ -407,7 +405,7 @@ h2 {
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
-#faq [open] summary:after {
+:is(#faq, .install) [open] summary:after {
   transform: rotate(225deg);
 }
 #faq details p {
@@ -458,12 +456,8 @@ footer .brand {
     gap: 18px;
     font-size: 15px;
   }
-  .brand {
-    font-size: 25px;
-  }
-  .brand img {
-    width: 44px;
-    height: 44px;
+  .top .brand img {
+    width: 156px;
   }
   .hero {
     grid-template-columns: 51% 49%;
@@ -501,9 +495,14 @@ footer .brand {
   .top {
     height: 76px;
   }
+  .top .brand {
+    min-width: 0;
+    margin-right: 12px;
+  }
   #menu {
     display: grid;
     place-items: center;
+    flex: none;
     width: 44px;
     height: 44px;
     margin-right: -7px;
@@ -634,14 +633,6 @@ footer .brand {
   .btn svg {
     width: 18px;
   }
-  .brand {
-    font-size: 23px;
-    gap: 4px;
-  }
-  .brand img {
-    width: 40px;
-    height: 40px;
-  }
   .metrics dt,
   .metrics dd {
     padding-left: 42px;
@@ -665,9 +656,6 @@ footer .brand {
   .btn.source {
     font-size: 12px;
     padding: 0 9px;
-  }
-  .brand {
-    font-size: 21px;
   }
   .metrics dt,
   .metrics dd {
@@ -1051,16 +1039,30 @@ canvas {
   }
 }
 dialog {
-  width: min(440px, 94vw);
+  width: min(492px, 94vw);
   max-width: 94vw;
   max-height: 90dvh;
   color: inherit;
   background: var(--paper);
-  padding: 34px;
+  padding: 28px;
   border: var(--line);
   border-radius: 28px;
   box-shadow: 0 5px var(--ink);
   overscroll-behavior: contain;
+}
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#builds {
+  overflow: auto;
+  margin: 10px -8px -8px;
+  padding: 0 8px 8px;
+  overscroll-behavior: contain;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
 }
 dialog::backdrop {
   background: #241c1566;
@@ -1071,36 +1073,45 @@ dialog .close {
   top: 12px;
 }
 dialog h2 {
-  font-size: clamp(28px, 5vw, 36px);
+  padding-right: 32px;
+  font-size: clamp(26px, 6vw, 34px);
 }
 dialog p {
   font-size: 15px;
   line-height: 1.5;
-  margin: 16px 0 22px;
+  margin: 12px 0 16px;
+  text-wrap: pretty;
 }
-dialog p:last-child {
+#builds > p:last-child {
   font-size: 14px;
   margin-bottom: 0;
+  color: #74412d;
+}
+.install summary {
+  font-size: 15px;
+  font-weight: 750;
+}
+.install p {
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
 }
 dialog p a {
   text-decoration: underline;
 }
-dialog > a {
+#builds > a {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
   font-weight: 800;
   text-align: left;
-}
-dialog > a {
-  padding: 13px 18px;
+  padding: 10px 16px;
   background: #f3e7d4;
   border-radius: 15px;
   margin-bottom: 8px;
   font-size: 17px;
 }
-dialog > a:hover,
-dialog > a:focus-visible {
+#builds > a:hover,
+#builds > a:focus-visible {
   background: #ffdf7c;
 }
 dialog a svg {
@@ -1118,13 +1129,19 @@ small {
   background: var(--paper);
   padding: 15px;
   border-radius: 15px;
+  text-align: center;
+  font-weight: 700;
+  width: min(300px, 90%);
+}
+#retry {
+  margin-top: 4px;
 }
 @media (max-width: 480px) {
   dialog {
     padding: 28px 20px;
   }
   dialog h2 {
-    padding-right: 30px;
+    font-size: clamp(21px, 6.6vw, 28px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -216,6 +216,11 @@ function sync() {
 }
 
 function play(action) {
+  if (!expanded()) {
+    const bounds = cat.getBoundingClientRect();
+    if (bounds.bottom < size / 2 || bounds.top > innerHeight - size / 2)
+      cat.scrollIntoView({ block: "center" });
+  }
   paused = false;
   enableSound();
   release();
@@ -456,9 +461,12 @@ document.addEventListener("keydown", (e) => {
 });
 byId("get").onclick = () => {
   download.showModal();
+  byId("builds").scrollTop = 0;
   if (engine) sync();
 };
 download.onclose = () => {
+  for (const item of download.querySelectorAll("details[open]"))
+    item.open = false;
   if (engine) sync();
 };
 byId("close").onclick = () => download.close();
@@ -480,7 +488,11 @@ new IntersectionObserver((entries) => {
   if (engine) sync();
 }).observe(stage);
 start().catch(() => {
+  for (const control of room.querySelectorAll("button, input"))
+    control.disabled = true;
   byId("error").hidden = false;
+  byId("retry").disabled = false;
+  byId("retry").onclick = () => location.reload();
   stage.classList.remove("live");
 });
 
