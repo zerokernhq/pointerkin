@@ -54,6 +54,8 @@ static NSBitmapImageRep *bitmap(int side) {
     int refresh, pending;
     NSInteger pet, scale;
     NSMenuItem *play;
+    NSSound *playing;
+    NSMenuItem *sound;
     BOOL paused, asleep;
 }
 
@@ -80,6 +82,18 @@ static NSBitmapImageRep *bitmap(int side) {
     // AppKit screen coordinates increase upwards. The shared engine uses y down.
     int side = sizes[scale];
     kin_tick(now - previous, mouse.x, -mouse.y, held | pending, side);
+    if (sound.state == NSControlStateValueOn) {
+        const unsigned char *wav = kin_sound();
+        if (wav) {
+            uint32_t bytes;
+            memcpy(&bytes, wav + 40, sizeof(bytes));
+            NSData *data = [NSData dataWithBytes:wav length:(NSUInteger)bytes + 44];
+            [playing stop];
+            playing = [[NSSound alloc] initWithData:data];
+            if (![playing play])
+                sound.state = NSControlStateValueOff;
+        }
+    }
     previous = now;
     pending = 0;
 
@@ -118,9 +132,13 @@ static NSBitmapImageRep *bitmap(int side) {
         if (event.buttonNumber == 2)
             pending |= MIDDLE;
         break;
-    case NSEventTypeScrollWheel:
-        pending |= WHEEL;
+    case NSEventTypeScrollWheel: {
+        CGFloat x = event.scrollingDeltaX, y = event.scrollingDeltaY;
+        CGFloat delta = fabs(y) >= fabs(x) ? y : x;
+        if (delta != 0)
+            pending = (pending & ~REVERSE) | WHEEL | (delta > 0 ? REVERSE : 0);
         break;
+    }
     default:
         break;
     }
@@ -131,6 +149,7 @@ static NSBitmapImageRep *bitmap(int side) {
 }
 
 - (void)stop {
+    [playing stop];
     [timer invalidate];
     timer = nil;
     if (monitor)
@@ -165,6 +184,7 @@ static NSBitmapImageRep *bitmap(int side) {
 
 - (void)choose:(NSMenuItem *)item {
     [item.menu itemAtIndex:pet].state = NSControlStateValueOff;
+    [playing stop];
     pet = item.tag;
     item.state = NSControlStateValueOn;
     kin_pet((int)pet);
@@ -181,6 +201,13 @@ static NSBitmapImageRep *bitmap(int side) {
     previous = NSProcessInfo.processInfo.systemUptime;
     pending = 0;
     kin_play(tricks[item.tag]);
+}
+
+- (void)toggleSound:(NSMenuItem *)item {
+    item.state =
+        item.state == NSControlStateValueOn ? NSControlStateValueOff : NSControlStateValueOn;
+    if (item.state == NSControlStateValueOff)
+        [playing stop];
 }
 
 - (void)toggle:(NSMenuItem *)item {
@@ -218,20 +245,21 @@ static NSBitmapImageRep *bitmap(int side) {
         status.button.title = @"P";
     }
     status.button.toolTip = @"Pointerkin";
-    NSArray *names =
-        @[ @"Ginger cat", @"Midnight cat", @"Calico cat", @"Golden dog", @"Dart dragonfly" ];
+    NSArray *names = @[ @"Ginger (orange)", @"Midnight (black)" ];
     NSMenu *menu = [self choices:names action:@selector(choose:) selected:pet];
     menu.autoenablesItems = NO;
     [menu addItem:NSMenuItem.separatorItem];
 
     play = [menu addItemWithTitle:@"Play" action:NULL keyEquivalent:@""];
-    play.submenu = [self choices:@[ @"Call", @"Spin", @"Load", @"Roll", @"Purr", @"Stretch" ]
+    play.submenu = [self choices:@[ @"Meow", @"Spin", @"Load", @"Roll", @"Purr", @"Stretch" ]
                           action:@selector(performTrick:)
                         selected:-1];
     NSMenuItem *size = [menu addItemWithTitle:@"Size" action:NULL keyEquivalent:@""];
     size.submenu = [self choices:@[ @"Small", @"Medium", @"Large" ]
                           action:@selector(resize:)
                         selected:scale];
+    sound = [menu addItemWithTitle:@"Sound" action:@selector(toggleSound:) keyEquivalent:@""];
+    sound.target = self;
     [menu addItemWithTitle:@"Pause" action:@selector(toggle:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:@"Quit Pointerkin" action:@selector(terminate:) keyEquivalent:@"q"]
         .target = NSApp;

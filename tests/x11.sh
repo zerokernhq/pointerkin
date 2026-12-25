@@ -21,12 +21,16 @@ sleep .4
 xdotool click 1
 sleep .2
 if xdotool search --onlyvisible --name '^Pointerkin companion$'; then exit 1; fi
-xdotool key --window "$panel" 5 space
+xdotool key --window "$panel" 1 space
 sleep .3
 xdotool search --onlyvisible --name '^Pointerkin companion$' >/dev/null
 xdotool key --window "$panel" F9
 sleep .1
 xdotool getwindowgeometry "$pet" | grep 108x108
+xdotool mousemove --window "$panel" 280 122 click 1
+xdotool mousemove 700 360 click 4
+sleep .75
+xdotool click 5
 xdotool key --window "$panel" F1
 xdotool keydown --window "$panel" q
 wait "$pid"

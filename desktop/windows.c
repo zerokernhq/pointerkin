@@ -2,23 +2,33 @@
 #define _WIN32_WINNT 0x0a00
 #include <windows.h>
 #include <shellapi.h>
+#include <mmsystem.h>
 #include "kin.h"
 
-enum { TRAY = WM_APP + 1, PET = 100, PAUSE = 205, QUIT, PLAY = 300, SCALE = 400, MAX_SIDE = 256 };
-static const WCHAR *names[PET_COUNT] = {L"Ginger cat", L"Midnight cat", L"Calico cat",
-                                        L"Golden dog", L"Dart dragonfly"};
+enum {
+    TRAY = WM_APP + 1,
+    PET = 100,
+    PAUSE = 205,
+    QUIT,
+    SOUND,
+    PLAY = 300,
+    SCALE = 400,
+    MAX_SIDE = 256
+};
+static const WCHAR *names[PET_COUNT] = {L"Ginger (orange)", L"Midnight (black)"};
 
 static const struct {
     const WCHAR *label;
     int action;
-} tricks[] = {{L"Call", MEOW}, {L"Spin", SPIN}, {L"Load", LOADING},
+} tricks[] = {{L"Meow", MEOW}, {L"Spin", SPIN}, {L"Load", LOADING},
               {L"Roll", ROLL}, {L"Purr", PURR}, {L"Stretch", STRETCH}};
 
 static const int sizes[] = {48, 72, 108};
 static int scale = 1;
 static NOTIFYICONDATAW tray;
 static UINT restart;
-static BOOL paused, modern_tray;
+static BOOL paused, modern_tray, sound;
+static unsigned char *playing;
 static int pet = MIDNIGHT, pending;
 static HDC canvas;
 static DWORD *bits;
@@ -83,7 +93,35 @@ static void track_mouse(HWND window) {
     RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
 }
 
+static void stop_sound(void) {
+    if (playing) {
+        PlaySoundW(NULL, NULL, 0);
+        free(playing);
+        playing = NULL;
+    }
+}
+
+static void play_sound(void) {
+    const unsigned char *wav = kin_sound();
+    if (!wav)
+        return;
+    stop_sound();
+    DWORD bytes;
+    memcpy(&bytes, wav + 40, sizeof(bytes));
+    size_t length = (size_t)bytes + 44;
+    // PlaySound retains the buffer after returning. The next cue reuses the engine buffer.
+    playing = malloc(length);
+    if (!playing)
+        return;
+    memcpy(playing, wav, length);
+    if (!PlaySoundA((LPCSTR)playing, NULL, SND_ASYNC | SND_MEMORY | SND_NODEFAULT)) {
+        stop_sound();
+        sound = FALSE;
+    }
+}
+
 static void stop(HWND window) {
+    stop_sound();
     paused = TRUE;
     track_mouse(NULL);
     pending = 0;
@@ -123,6 +161,8 @@ static BOOL render(HWND window, POINT mouse, float dt) {
     }
     int side = clamp(MulDiv(sizes[scale], GetDpiForWindow(window), 96), 48, MAX_SIDE);
     kin_tick(dt, mouse.x, mouse.y, buttons(), side);
+    if (sound)
+        play_sound();
     convert(bits, MAX_SIDE, kin_render(side), side);
     RECT r = info.rcWork;
     POINT pos = {clamp((LONG)kin_x() - side / 2, r.left, r.right - side),
@@ -198,6 +238,7 @@ static void show_menu(HWND window) {
         if (!AppendMenuW(menu, MF_POPUP, (UINT_PTR)size, L"Size"))
             DestroyMenu(size);
     }
+    AppendMenuW(menu, MF_STRING | (sound ? MF_CHECKED : 0), SOUND, L"Sound");
     AppendMenuW(menu, MF_STRING, PAUSE, paused ? L"Resume" : L"Pause");
     AppendMenuW(menu, MF_STRING, QUIT, L"Quit Pointerkin");
     SetForegroundWindow(window);
@@ -236,8 +277,11 @@ static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
                 pending |= RIGHT;
             if (flags & RI_MOUSE_MIDDLE_BUTTON_DOWN)
                 pending |= MIDDLE;
-            if (flags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL))
-                pending |= WHEEL;
+            if (flags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)) {
+                SHORT delta = (SHORT)input.data.mouse.usButtonData;
+                int reverse = flags & RI_MOUSE_WHEEL ? delta > 0 : delta < 0;
+                pending = (pending & ~REVERSE) | WHEEL | (reverse ? REVERSE : 0);
+            }
             if (delay > 16 && delay <= 100) {
                 delay = 16;
                 LARGE_INTEGER due = {.QuadPart = -1};
@@ -261,6 +305,11 @@ static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
             scale = id - SCALE;
         if (!paused && id >= PLAY && id < PLAY + (int)ARRAYSIZE(tricks))
             kin_play(tricks[id - PLAY].action);
+        if (id == SOUND) {
+            sound = !sound;
+            if (!sound)
+                stop_sound();
+        }
         if (id == PAUSE) {
             if (paused)
                 start(w);
@@ -268,6 +317,7 @@ static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
                 stop(w);
         }
         if (id >= PET && id < PET + PET_COUNT) {
+            stop_sound();
             pet = id - PET;
             kin_pet(pet);
         }

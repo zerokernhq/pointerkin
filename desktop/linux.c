@@ -7,18 +7,22 @@
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/shape.h>
 #include <X11/keysym.h>
+#include <dlfcn.h>
+#include <endian.h>
 #include <errno.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-enum { MAX_SIDE = 108, WIDTH = 390, HEIGHT = 338, ICON = 56 };
-static const char *names[PET_COUNT] = {"Ginger", "Midnight", "Calico", "Golden", "Dart"};
+enum { MAX_SIDE = 108, WIDTH = 390, HEIGHT = 338, ICON = 72 };
+static const char *names[PET_COUNT] = {"Ginger", "Midnight"};
 static const int sizes[] = {48, 72, 108};
 static const int actions[] = {MEOW, SPIN, LOADING, ROLL, PURR, STRETCH};
-static const char *verbs[] = {"Call", "Spin", "Load", "Roll", "Purr", "Stretch"};
+static const char *verbs[] = {"Meow", "Spin", "Load", "Roll", "Purr", "Stretch"};
 static int side = 72;
 static Display *d;
 static Window root, panel, pet;
@@ -35,6 +39,112 @@ static double now(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec + t.tv_nsec * 1e-9;
+}
+
+// Use the PulseAudio simple ABI only when requested, including PipeWire's Pulse server.
+// Audio can block on a device. Keep a single waiting cue and interrupt superseded clips.
+typedef struct {
+    int format;
+    uint32_t rate;
+    uint8_t channels;
+} SampleSpec;
+typedef struct {
+    uint32_t max, target, prebuffer, minimum, fragment;
+} BufferAttr;
+static struct {
+    void *(*open)(const char *, const char *, int, const char *, const char *, const SampleSpec *,
+                  const void *, const BufferAttr *, int *);
+    int (*write)(void *, const void *, size_t, int *);
+    int (*drain)(void *, int *);
+    void (*close)(void *);
+} pulse;
+static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t ready = PTHREAD_COND_INITIALIZER;
+static unsigned char *queued;
+static uint32_t length;
+static unsigned generation;
+static int sound, audio_started;
+
+static void *playback(void *unused) {
+    (void)unused;
+    enum { PA_SAMPLE_S16LE = 3, PA_STREAM_PLAYBACK = 1 };
+    const SampleSpec format = {PA_SAMPLE_S16LE, 22050, 1};
+    const BufferAttr buffer = {UINT32_MAX, 2048, UINT32_MAX, UINT32_MAX, UINT32_MAX};
+    for (;;) {
+        pthread_mutex_lock(&lock);
+        while (!queued)
+            pthread_cond_wait(&ready, &lock);
+        unsigned char *clip = queued;
+        uint32_t remaining = length;
+        unsigned ticket = generation;
+        queued = NULL;
+        pthread_mutex_unlock(&lock);
+
+        void *stream = pulse.open(NULL, "Pointerkin", PA_STREAM_PLAYBACK, NULL, "Cat", &format,
+                                  NULL, &buffer, NULL);
+        if (stream) {
+            unsigned char *at = clip;
+            while (remaining) {
+                pthread_mutex_lock(&lock);
+                int cancelled = ticket != generation;
+                pthread_mutex_unlock(&lock);
+                size_t n = remaining > 1024 ? 1024 : remaining;
+                if (cancelled || pulse.write(stream, at, n, NULL) < 0)
+                    break;
+                remaining -= n;
+                at += n;
+            }
+            if (!remaining)
+                pulse.drain(stream, NULL);
+            pulse.close(stream);
+        } else {
+            fputs("Pointerkin could not open the PulseAudio playback device.\n", stderr);
+        }
+        free(clip);
+    }
+    return NULL;
+}
+
+static int start_sound(void) {
+    if (audio_started)
+        return 1;
+    void *lib = dlopen("libpulse-simple.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!lib)
+        return 0;
+    pulse.open = dlsym(lib, "pa_simple_new");
+    pulse.write = dlsym(lib, "pa_simple_write");
+    pulse.drain = dlsym(lib, "pa_simple_drain");
+    pulse.close = dlsym(lib, "pa_simple_free");
+    pthread_t worker;
+    if (!pulse.open || !pulse.write || !pulse.drain || !pulse.close ||
+        pthread_create(&worker, NULL, playback, NULL)) {
+        dlclose(lib);
+        return 0;
+    }
+    pthread_detach(worker);
+    audio_started = 1;
+    return 1;
+}
+
+static void cue(const unsigned char *wav) {
+    uint32_t bytes = 0;
+    unsigned char *clip = NULL;
+    if (wav) {
+        memcpy(&bytes, wav + 40, sizeof(bytes));
+        bytes = le32toh(bytes);
+        clip = malloc(bytes);
+        if (!clip)
+            return;
+        memcpy(clip, wav + 44, bytes);
+    }
+    pthread_mutex_lock(&lock);
+    ++generation;
+    free(queued);
+    queued = clip;
+    length = bytes;
+    if (queued)
+        pthread_cond_signal(&ready);
+    pthread_mutex_unlock(&lock);
 }
 
 static void text(int x, int y, const char *s, XftFont *style, unsigned color) {
@@ -66,38 +176,45 @@ static unsigned rgb(unsigned c, unsigned background) {
     return (red << 16) | (green << 8) | blue;
 }
 
+static void centered(int x, int width, int y, const char *s, unsigned color) {
+    XGlyphInfo bounds;
+    XftTextExtentsUtf8(d, font, (const FcChar8 *)s, strlen(s), &bounds);
+    text(x + (width - bounds.xOff) / 2, y, s, font, color);
+}
+
 static void controls(void) {
     const unsigned ink = 0x25213b, paper = 0xfff9ec;
     box(0, 0, WIDTH, HEIGHT, paper);
     text(18, 33, "Pointerkin", heading, ink);
-    text(18, 57, "Choose a companion with 1 to 5", font, ink);
+    text(18, 57, "Choose a cat with 1 or 2", font, ink);
+    box(245, 16, 127, 35, sound ? 0xffdb85 : 0xeee5d7);
+    centered(245, 127, 39, sound ? "Sound on  [M]" : "Sound off  [M]", ink);
     XImage *im = image(DefaultVisual(d, screen), DefaultDepth(d, screen), ICON);
     for (int i = 0; i < PET_COUNT; i++) {
-        int x = 16 + 72 * i;
-        unsigned bg = i == selected ? 0xffdb85 : paper;
-        box(x, 73, 69, 93, bg);
+        int x = 16 + 180 * i;
+        unsigned bg = i == selected ? 0xffdb85 : 0xeee5d7;
+        box(x, 73, 176, 93, bg);
         unsigned *p = kin_preview(ICON, i, IDLE, .25f, .3f, 1);
         for (int j = 0; j < ICON * ICON; j++)
             XPutPixel(im, j % ICON, j / ICON, rgb(p[j], bg));
-        XPutImage(d, panel, gc, im, 0, 0, x + 6, 77, ICON, ICON);
-        XGlyphInfo bounds;
-        XftTextExtentsUtf8(d, font, (FcChar8 *)names[i], strlen(names[i]), &bounds);
-        text(x + (69 - bounds.xOff) / 2, 155, names[i], font, ink);
+        XPutImage(d, panel, gc, im, 0, 0, x + 8, 83, ICON, ICON);
+        text(x + 85, 114, names[i], font, ink);
+        text(x + 85, 136, i == GINGER ? "Orange" : "Black", font, 0x514955);
     }
     XDestroyImage(im);
     const char *options[] = {"Small", "Medium", "Large"};
     for (int i = 0; i < 3; i++) {
         box(16 + 120 * i, 177, 116, 35, side == sizes[i] ? 0xffdb85 : 0xeee5d7);
-        text(49 + 120 * i, 200, options[i], font, ink);
+        centered(16 + 120 * i, 116, 200, options[i], ink);
     }
     for (int i = 0; i < 6; i++) {
         box(16 + 60 * i, 222, 56, 33, 0xeee5d7);
-        text(21 + 60 * i, 244, verbs[i], font, paused ? 0x655d69 : ink);
+        centered(16 + 60 * i, 56, 244, verbs[i], paused ? 0x655d69 : ink);
     }
     box(16, 274, 217, 44, ink);
     box(243, 274, 130, 44, 0xeee5d7);
-    text(67, 301, paused ? "Resume  [Space]" : "Pause  [Space]", font, paper);
-    text(281, 301, "Quit  [Q]", font, ink);
+    centered(16, 217, 301, paused ? "Resume  [Space]" : "Pause  [Space]", paper);
+    centered(243, 130, 301, "Quit  [Q]", ink);
 }
 
 static void monitors_changed(void) {
@@ -127,6 +244,11 @@ static void draw(float dt) {
     if (mask & Button3Mask)
         pending |= RIGHT;
     kin_tick(dt, x, y, pending, side);
+    if (sound) {
+        const unsigned char *wav = kin_sound();
+        if (wav)
+            cue(wav);
+    }
     pending = 0;
     int left = 0, top = 0, width = DisplayWidth(d, screen), height = DisplayHeight(d, screen);
     for (int i = 0; i < count; i++) {
@@ -218,7 +340,7 @@ static int input(XEvent e, double *next) {
             if (b == 3)
                 pending |= RIGHT;
             if (b >= 4 && b <= 7)
-                pending |= WHEEL;
+                pending = (pending & ~REVERSE) | WHEEL | (b == 4 || b == 6 ? REVERSE : 0);
         }
         if (kin_delay() > 16)
             *next = 0;
@@ -239,8 +361,10 @@ static int input(XEvent e, double *next) {
             key = XK_F7 + (x - 16) / 120;
         if (y >= 222 && y < 255 && x >= 16 && x < 372)
             key = XK_F1 + (x - 16) / 60;
-        if (y >= 73 && y < 166 && x >= 16 && x < 373)
-            key = XK_1 + (x - 16) / 72;
+        if (y >= 73 && y < 166 && x >= 16 && x < 372 && (x - 16) % 180 < 176)
+            key = XK_1 + (x - 16) / 180;
+        if (y >= 16 && y < 51 && x >= 245 && x < 372)
+            key = XK_m;
         if (y >= 274 && y < 318 && x >= 16 && x < 233)
             key = XK_space;
         if (y >= 274 && y < 318 && x >= 243 && x < 373)
@@ -248,13 +372,21 @@ static int input(XEvent e, double *next) {
     }
     if (key == XK_q)
         return 0;
-    if (key == XK_space) {
+    if (key == XK_m) {
+        sound = !sound && start_sound();
+        if (!sound) {
+            cue(NULL);
+            if (!audio_started)
+                fputs("Pointerkin requires libpulse-simple.so.0 to play sound.\n", stderr);
+        }
+    } else if (key == XK_space) {
         paused = !paused;
         listen(!paused);
         pending = 0;
-        if (paused)
+        if (paused) {
+            cue(NULL);
             XUnmapWindow(d, pet);
-        else
+        } else
             XMapRaised(d, pet);
     } else if (key >= XK_F7 && key <= XK_F9) {
         side = sizes[key - XK_F7];
@@ -265,6 +397,7 @@ static int input(XEvent e, double *next) {
         pending = 0;
         kin_play(actions[key - XK_F1]);
     } else if (key >= XK_1 && key < XK_1 + PET_COUNT) {
+        cue(NULL);
         selected = (int)(key - XK_1);
         kin_pet(selected);
     } else
@@ -356,6 +489,7 @@ int main(void) {
         }
     }
 done:
+    cue(NULL);
     if (monitors)
         XRRFreeMonitors(monitors);
     XDestroyImage(frame);

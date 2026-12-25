@@ -1,13 +1,36 @@
 #include "kin.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 static void idle(int seconds, float x) {
     for (int i = 0; i < seconds * 60; i++)
         kin_tick(1.f / 60, x, 100, 0, 80);
 }
 
+static void check_sounds(void) {
+    const int actions[] = {PAW_LEFT, PAW_RIGHT, PAW_BOTH, SPIN, PURR, STRETCH, MEOW, ROLL};
+    assert(!synthesize(IDLE, MIDNIGHT));
+    for (unsigned i = 0; i < sizeof actions / sizeof *actions; i++) {
+        const unsigned char *wave = synthesize(actions[i], GINGER);
+        assert(wave && !memcmp(wave, "RIFF", 4) && !memcmp(wave + 8, "WAVE", 4));
+        assert(wave[22] == 1 && wave[34] == 16 && (wave[24] + 256 * wave[25]) == 22050);
+        int bytes = wave[40] + (wave[41] << 8) + (wave[42] << 16);
+        assert(bytes > 0 && bytes <= 22050 * 5 && !(bytes & 1));
+        int peak = 0;
+        for (int j = 44; j < 44 + bytes; j += 2) {
+            int sample = wave[j] + (wave[j + 1] << 8);
+            if (sample > 32767)
+                sample = 65536 - sample;
+            if (sample > peak)
+                peak = sample;
+        }
+        assert(peak > 500 && peak < 30000);
+    }
+}
+
 int main(void) {
+    check_sounds();
     kin_tick(0, 200, 100, 0, 80);
     idle(2, 200);
     assert(kin_action() == IDLE);
@@ -28,6 +51,11 @@ int main(void) {
         kin_tick(1.f / 60, 280, 100, LEFT, 80);
     assert(kin_facing() - resting < .02f && resting - kin_facing() < .02f);
     kin_tick(.016f, 320, 100, LEFT, 80);
+    assert(kin_action() == WALK || kin_action() == RUN);
+    kin_tick(.016f, 320, 100, YARN, 80);
+    for (int i = 0; i < 100; i++)
+        kin_tick(.016f, 320, 100, YARN, 80);
+    assert(kin_phase() >= .48f && kin_phase() <= .52f);
     assert(kin_action() == STRETCH);
     kin_tick(.016f, 320, 100, 0, 80);
     kin_tick(.016f, 320, 100, RIGHT, 80);
@@ -39,6 +67,26 @@ int main(void) {
     for (int i = 0; i < 32; i++)
         kin_tick(1.f / 60, 320, 100, WHEEL, 80);
     assert(kin_action() == ROLL && kin_phase() > .8f);
+    idle(1, 320);
+    assert(kin_action() == IDLE);
+    kin_tick(.016f, 320, 100, WHEEL | REVERSE, 80);
+    assert(kin_roll_sign() == -1);
+    float start = kin_x();
+    for (int i = 0; i < 30; i++)
+        kin_tick(.016f, 320, 100, 0, 80);
+    assert(kin_x() < start - 25);
+    idle(1, 320);
+    kin_tick(.016f, 320, 100, LEFT | RIGHT, 80);
+    assert(kin_action() == PAW_BOTH && !kin_sound());
+    int hits = 0;
+    for (int i = 0; i < 36; i++) {
+        kin_tick(1.f / 60, 320, 100, 0, 80);
+        if (kin_sound()) {
+            assert(i >= 12 && i <= 20);
+            hits++;
+        }
+    }
+    assert(hits == 1);
     idle(2, 320);
     for (int i = 1; i <= 60; i++)
         kin_tick(1.f / 60, 320 + 2 * i, 100, 0, 80);
@@ -76,6 +124,6 @@ int main(void) {
     assert(kin_action() == MEOW);
     assert(!kin_render(513) && !kin_render(0));
     assert(!kin_preview(96, PET_COUNT, RUN, 0, 0, 0));
-    assert(!kin_preview(96, DOG, ACTION_COUNT, 0, 0, 0));
+    assert(!kin_preview(96, GINGER, ACTION_COUNT, 0, 0, 0));
     puts("behavior checks passed");
 }

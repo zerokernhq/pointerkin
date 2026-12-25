@@ -1,7 +1,7 @@
 #ifndef POINTERKIN_H
 #define POINTERKIN_H
 
-enum Pet { GINGER, MIDNIGHT, CALICO, DOG, DRAGONFLY, PET_COUNT };
+enum Pet { GINGER, MIDNIGHT, PET_COUNT };
 enum Action {
     IDLE,
     WALK,
@@ -21,7 +21,7 @@ enum Action {
     ROLL,
     ACTION_COUNT
 };
-enum Input { LEFT = 1, RIGHT = 2, MIDDLE = 4, WHEEL = 8 };
+enum Input { LEFT = 1, RIGHT = 2, MIDDLE = 4, WHEEL = 8, REVERSE = 16, YARN = 32 };
 
 typedef struct {
     int from;
@@ -29,7 +29,8 @@ typedef struct {
 } Transition;
 
 void draw_pet(unsigned *pixels, int size, int pet, int action, float phase, float time,
-              float facing, float look, float period, float bend, const Transition *transition);
+              float facing, float look, float period, float bend, const Transition *transition,
+              int roll_sign);
 
 // One instance per process. Coordinates and size in the same units.
 void kin_pet(int pet);
@@ -42,6 +43,10 @@ float kin_look(void);
 float kin_x(void);
 float kin_y(void);
 int kin_action(void);
+int kin_roll_sign(void);
+// Poll after each tick when unmuted. A new cue is a mono 22050 Hz PCM16 WAV.
+const unsigned char *kin_sound(void);
+const unsigned char *synthesize(int action, int pet);
 int kin_delay(void);
 float kin_duration(int action);
 unsigned *kin_render(int size);

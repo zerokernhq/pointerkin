@@ -3,9 +3,9 @@ WIN_CC ?= x86_64-w64-mingw32-gcc
 WASM_CC ?= $(shell command -v clang-18 || command -v clang)
 CFLAGS ?= -O2
 FLAGS = -Icore -std=c11 -Wall -Wextra -Werror -fno-math-errno $(CFLAGS)
-CORE = core/kin.c core/art.c
+CORE = core/kin.c core/art.c core/sound.c
 ENGINE = $(CORE) core/kin.h
-EXPORTS = kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_phase kin_time kin_facing kin_look kin_duration kin_render kin_preview
+EXPORTS = kin_sound kin_roll_sign kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_phase kin_time kin_facing kin_look kin_duration kin_render kin_preview
 
 .PHONY: all linux windows macos web test serve
 all: linux web
@@ -22,11 +22,11 @@ build:
 
 build/pointerkin: $(ENGINE) desktop/linux.c | build
 	$(CC) $(FLAGS) $(CORE) desktop/linux.c -o $@ \
-		$$(pkg-config --cflags --libs x11 xext xi xft xrandr) -lm -s
+		$$(pkg-config --cflags --libs x11 xext xi xft xrandr) -lm -pthread -ldl -s
 
 build/pointerkin.exe: $(ENGINE) desktop/windows.c | build
 	$(WIN_CC) $(FLAGS) $(CORE) desktop/windows.c -o $@ \
-		-mwindows -lgdi32 -lshell32 -luser32 -s -Wl,--no-insert-timestamp
+		-mwindows -lgdi32 -lwinmm -lshell32 -luser32 -s -Wl,--no-insert-timestamp
 
 build/Pointerkin.app/Contents/MacOS/Pointerkin: $(ENGINE) desktop/macos.m desktop/Info.plist | build
 	mkdir -p $(@D)
