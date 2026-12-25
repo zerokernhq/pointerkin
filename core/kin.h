@@ -23,8 +23,13 @@ enum Action {
 };
 enum Input { LEFT = 1, RIGHT = 2, MIDDLE = 4, WHEEL = 8 };
 
+typedef struct {
+    int from;
+    float phase, progress;
+} Transition;
+
 void draw_pet(unsigned *pixels, int size, int pet, int action, float phase, float time,
-              float facing, float look);
+              float facing, float look, const Transition *transition);
 
 // One instance per process. Coordinates and size in the same units.
 void kin_pet(int pet);

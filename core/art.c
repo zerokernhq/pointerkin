@@ -79,6 +79,8 @@ static unsigned blend(unsigned dst, unsigned src, float coverage) {
     unsigned top = (unsigned)(coverage * (src >> 24) + .5f);
     if (!top)
         return dst;
+    if (!(dst >> 24) || top == 255)
+        return (top << 24) | (src & 0xffffff);
     unsigned bottom = ((dst >> 24) * (255 - top) + 127) / 255;
     unsigned alpha = top + bottom, result = alpha << 24;
     for (int shift = 0; shift < 24; shift += 8) {
@@ -376,9 +378,33 @@ static void head(Canvas *c, Rig *r, float rim, float t) {
     c->m = world;
 }
 
-static void mammal(Canvas *c, int action, float phase, float t, float f, float look) {
+static Point lerp(Point a, Point b, float t) {
+    return (Point){a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
+}
+
+// Blend joint positions before painting to keep the outline solid.
+static void ease_pose(Rig *to, const Rig *from, float t) {
+    to->hip = lerp(from->hip, to->hip, t);
+    to->chest = lerp(from->chest, to->chest, t);
+    to->head = lerp(from->head, to->head, t);
+    for (int i = 0; i < 4; i++) {
+        to->leg[i] = lerp(from->leg[i], to->leg[i], t);
+        to->paw[i] = lerp(from->paw[i], to->paw[i], t);
+    }
+    for (int i = 0; i < 13; i++)
+        to->tail[i] = lerp(from->tail[i], to->tail[i], t);
+    to->rest = from->rest + (to->rest - from->rest) * t;
+}
+
+static void mammal(Canvas *c, int action, float phase, float t, float f, float look,
+                   const Transition *transition) {
     Rig r;
     pose(&r, c->pet == DOG, action, phase, t, f, look);
+    if (transition) {
+        Rig previous;
+        pose(&previous, c->pet == DOG, transition->from, transition->phase, t, f, look);
+        ease_pose(&r, &previous, smooth(transition->progress));
+    }
     for (int pass = 0; pass < 2; pass++) {
         float rim = pass ? 0 : 2.3f;
         tail(c, &r, rim);
@@ -419,8 +445,7 @@ static void bead(Canvas *c, float x, float y, float rx, float ry, unsigned color
     oval(c, x, y, rx + 1.85f, ry + 1.85f, EDGE);
     oval(c, x, y, rx, ry, color);
 }
-static void eye(Canvas *c, float x, float y, float closed, float smile, float gaze, float look) {
-    (void)smile;
+static void eye(Canvas *c, float x, float y, float closed, float gaze, float look) {
     oval(c, x, y, 4, 5 - 4 * closed, c->ink);
     oval(c, x + gaze, y + look - 1, 1, 1 - closed, 0xffffff);
 }
@@ -466,7 +491,7 @@ static void dragonfly(Canvas *c, int action, float phase, float t, float f, floa
     bead(c, 0, 0, 19, 15.7f, c->fur);
     for (int i = -1; i <= 1; i += 2) {
         bead(c, i * 10, -4, 9.6f, 10.5f, 0xc7ffee);
-        eye(c, i * 10, -4, closed, 1, f, look);
+        eye(c, i * 10, -4, closed, f, look);
         oval(c, i * 11, 7, 3.2f, 1.6f, PINK);
     }
     if (action == MEOW && pulse > .01f)
@@ -479,7 +504,7 @@ static void dragonfly(Canvas *c, int action, float phase, float t, float f, floa
 }
 
 void draw_pet(unsigned *pixels, int size, int pet, int action, float phase, float time,
-              float facing, float look) {
+              float facing, float look, const Transition *transition) {
     if (!pixels || size < 1 || size > 512 || pet < 0 || pet >= PET_COUNT)
         return;
     static const unsigned colors[PET_COUNT][4] = {{0xff993f, 0xdd6b28, 0xbd5a2d, 0x442328},
@@ -507,7 +532,7 @@ void draw_pet(unsigned *pixels, int size, int pet, int action, float phase, floa
     if (pet == DRAGONFLY)
         dragonfly(&c, action, phase, time, facing, look);
     else
-        mammal(&c, action, phase, time, facing, look);
+        mammal(&c, action, phase, time, facing, look, transition);
     if (action == PURR) {
         float x = 50 + 12 * wave(TAU * phase), y = 12 + wave(TAU * phase) * 2;
         begin(&c, x, y + 6);

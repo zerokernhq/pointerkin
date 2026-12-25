@@ -33,6 +33,23 @@ int main(void) {
             assert(changed);
         }
     }
+    // A sitting transition should ease into the pose rather than jump at the timer boundary.
+    kin_pet(MIDNIGHT);
+    kin_tick(.016f, 150, 140, 0, size);
+    for (int i = 0; i < 210; i++) {
+        memcpy(saved, kin_render(size), sizeof saved);
+        int before = kin_action();
+        kin_tick(1.f / 60, 150, 140, 0, size);
+        if (before == IDLE && kin_action() == SIT) {
+            unsigned *p = kin_render(size);
+            int changed = 0;
+            for (int j = 0; j < size * size; j++)
+                changed += ((p[j] ^ saved[j]) >> 31);
+            assert(changed < 100);
+            break;
+        }
+        assert(i < 209);
+    }
     assert(kin_render(512));
     puts("render checks passed for all pets, actions and directions");
 }

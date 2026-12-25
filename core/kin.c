@@ -6,6 +6,7 @@ static const float durations[ACTION_COUNT] = {
     [PAW_LEFT] = .36f, [PAW_RIGHT] = .36f, [PAW_BOTH] = .5f, [SPIN] = 1.25f,
     [PURR] = 1.4f,     [STRETCH] = 1.2f,   [MEOW] = .85f,    [ROLL] = .65f};
 static struct {
+    Transition transition;
     int started, pet, action, held, once, reversals;
     float x, y, px, py, facing, look, age, clock, rest, speed, press_x, press_y;
     float heading_x, heading_y;
@@ -19,6 +20,7 @@ static float length(float x, float y) { return __builtin_sqrtf(x * x + y * y); }
 
 static void change(int action) {
     if (action != state.action) {
+        state.transition = (Transition){state.action, state.age / durations[state.action], 0};
         int gait = action == WALK || action == RUN;
         int moving = state.action == WALK || state.action == RUN;
         state.age = gait && moving ? state.age * durations[action] / durations[state.action] : 0;
@@ -44,6 +46,7 @@ void kin_pet(int pet) {
     state.once = 0;
     state.rest = 0;
     change(IDLE);
+    state.transition.progress = 1;
 }
 
 // Count deliberate reversals, ignoring tiny corrections within a stroke.
@@ -145,6 +148,7 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.x = x - size * .65f;
         state.y = y + size * .34f;
     }
+    state.transition.progress += dt / (state.action == SIT ? .32f : .12f);
     state.clock += dt;
     if (state.clock > 3600.f)
         state.clock -= 3600.f;
@@ -171,8 +175,11 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
     state.speed += (distance / dt - state.speed) * dt / (dt + .06f);
     react(buttons, x, y, (float)size);
     if (state.age >= durations[state.action]) {
-        state.age -= durations[state.action];
         state.once = 0;
+        if (state.action == LIE_DOWN && state.rest >= 11.f)
+            change(SLEEP);
+        else
+            state.age -= durations[state.action];
     }
     if (!state.once && !(state.action == STRETCH && (buttons & LEFT)))
         change(behavior((float)size));
@@ -187,7 +194,7 @@ float kin_x(void) { return state.x; }
 float kin_y(void) { return state.y; }
 int kin_action(void) { return state.action; }
 int kin_delay(void) {
-    if (state.once || state.rest < 1.f)
+    if (state.once || state.transition.progress < 1 || state.rest < 1.f)
         return 16;
     if (state.action == SLEEP)
         return 100;
@@ -197,20 +204,20 @@ int kin_delay(void) {
 }
 
 static unsigned *render(int size, int pet, int action, float phase, float time, float facing,
-                        float look) {
+                        float look, const Transition *transition) {
     if (size < 1 || size > 512 || (unsigned)pet >= PET_COUNT || (unsigned)action >= ACTION_COUNT)
         return 0;
     for (int i = 0; i < size * size; i++)
         canvas[i] = 0;
-    draw_pet(canvas, size, pet, action, phase, time, facing, look);
+    draw_pet(canvas, size, pet, action, phase, time, facing, look, transition);
     return canvas;
 }
 unsigned *kin_preview(int size, int pet, int action, float phase, float facing, float look) {
     phase = limit(phase, 0, 1);
     return render(size, pet, action, phase, phase * kin_duration(action), limit(facing, -1, 1),
-                  limit(look, -1, 1));
+                  limit(look, -1, 1), 0);
 }
 unsigned *kin_render(int size) {
     return render(size, state.pet, state.action, state.age / durations[state.action], state.clock,
-                  state.facing, state.look);
+                  state.facing, state.look, state.transition.progress < 1 ? &state.transition : 0);
 }
