@@ -46,6 +46,7 @@ function createBlend() {
     duration = 0;
   function begin(pet, action, time, live) {
     if (!live || previousPet !== pet || time < start) {
+      start = time;
       duration = 0;
     } else if (previousAction !== action) {
       Object.assign(from, pose);
