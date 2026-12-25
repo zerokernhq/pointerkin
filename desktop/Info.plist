@@ -8,6 +8,8 @@
     <string>org.pointerkin.desktop</string>
     <key>CFBundleExecutable</key>
     <string>Pointerkin</string>
+    <key>CFBundleIconFile</key>
+    <string>Pointerkin.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>

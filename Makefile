@@ -1,5 +1,6 @@
 CC ?= cc
 WIN_CC ?= x86_64-w64-mingw32-gcc
+WINDRES ?= x86_64-w64-mingw32-windres
 WASM_CC ?= $(shell command -v clang-18 || command -v clang)
 CFLAGS ?= -O2
 FLAGS = -Icore -std=c11 -Wall -Wextra -Werror -fno-math-errno $(CFLAGS)
@@ -7,7 +8,7 @@ CORE = core/kin.c core/art.c core/sound.c
 ENGINE = $(CORE) core/kin.h
 EXPORTS = kin_sound kin_roll_sign kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_phase kin_time kin_facing kin_look kin_frames kin_duration kin_render kin_preview
 
-.PHONY: all linux windows macos web test serve
+.PHONY: all linux windows macos web test test-macos serve
 all: linux web
 linux: build/pointerkin
 windows: build/pointerkin.exe
@@ -19,15 +20,20 @@ build:
 
 build/pointerkin: $(ENGINE) desktop/linux.c | build
 	$(CC) $(FLAGS) $(CORE) desktop/linux.c -o $@ \
-		$$(pkg-config --cflags --libs x11 xext xi xft xrandr) -lm -pthread -ldl -s
+		$$(pkg-config --cflags --libs x11 xext xi xft xrandr fontconfig) -lm -pthread -ldl -s
 
-build/pointerkin.exe: $(ENGINE) desktop/windows.c | build
-	$(WIN_CC) $(FLAGS) $(CORE) desktop/windows.c -o $@ \
+build/icon.o: desktop/windows.rc desktop/pointerkin.ico | build
+	$(WINDRES) $< -O coff -o $@
+
+build/pointerkin.exe: $(ENGINE) desktop/windows.c build/icon.o | build
+	$(WIN_CC) $(FLAGS) $(CORE) desktop/windows.c build/icon.o -o $@ \
 		-mwindows -lgdi32 -lwinmm -lshell32 -luser32 -s -Wl,--no-insert-timestamp
 
-build/Pointerkin.app/Contents/MacOS/Pointerkin: $(ENGINE) desktop/macos.m desktop/Info.plist | build
-	mkdir -p $(@D)
+build/Pointerkin.app/Contents/MacOS/Pointerkin: $(ENGINE) desktop/macos.m desktop/Info.plist desktop/Pointerkin.icns web/logo.png | build
+	mkdir -p $(@D) build/Pointerkin.app/Contents/Resources
 	cp desktop/Info.plist build/Pointerkin.app/Contents/
+	cp desktop/Pointerkin.icns build/Pointerkin.app/Contents/Resources/
+	cp web/logo.png build/Pointerkin.app/Contents/Resources/Pointerkin.png
 	$(CC) $(FLAGS) -fobjc-arc -mmacosx-version-min=11.0 -arch arm64 -arch x86_64 $(CORE) desktop/macos.m -o $@ -framework Cocoa -framework CoreGraphics -framework CoreAudio
 
 web/kin.wasm: $(ENGINE)
@@ -41,6 +47,10 @@ serve: web
 test: build/behavior build/render
 	./build/behavior
 	./build/render
+
+test-macos: macos
+	$(CC) -fobjc-arc -Wall -Wextra -Werror tests/macos.m -framework Cocoa -framework CoreGraphics -o build/test-macos
+	./build/test-macos
 
 build/%: tests/%.c $(ENGINE) | build
 	$(CC) $(FLAGS) $(CORE) $< -lm -o $@

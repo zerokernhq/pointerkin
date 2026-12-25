@@ -64,21 +64,6 @@ static void convert(DWORD *out, int stride, const unsigned *rgba, int side) {
     }
 }
 
-static HICON tray_icon(void) {
-    DWORD *data;
-    HBITMAP image = bitmap(48, &data);
-    if (!image)
-        return NULL;
-    convert(data, 48, kin_preview(48, MIDNIGHT, SIT, 0, 0, 0), 48);
-    BYTE mask[48 * 6] = {0};
-    ICONINFO info = {.fIcon = TRUE, .hbmColor = image, .hbmMask = CreateBitmap(48, 48, 1, 1, mask)};
-    HICON icon = info.hbmMask ? CreateIconIndirect(&info) : NULL;
-    if (info.hbmMask)
-        DeleteObject(info.hbmMask);
-    DeleteObject(image);
-    return icon;
-}
-
 static BOOL add_icon(void) {
     if (!Shell_NotifyIconW(NIM_ADD, &tray))
         return FALSE;
@@ -149,6 +134,10 @@ static int buttons(void) {
 
 static LONG clamp(LONG x, LONG low, LONG high) { return x < low ? low : (x > high ? high : x); }
 
+static int pet_size(HWND window) {
+    return clamp(MulDiv(sizes[scale], GetDpiForWindow(window), 96), 48, MAX_SIDE);
+}
+
 static BOOL render(HWND window, POINT mouse, float dt) {
     HMONITOR monitor = MonitorFromPoint(mouse, MONITOR_DEFAULTTONEAREST);
     MONITORINFOEXW info = {.cbSize = sizeof(info)};
@@ -165,7 +154,7 @@ static BOOL render(HWND window, POINT mouse, float dt) {
         // Use an integral number of refresh periods, capped at 90 draws per second.
         frame_ticks = frequency.QuadPart * ((hz + 89) / 90) / hz;
     }
-    int side = clamp(MulDiv(sizes[scale], GetDpiForWindow(window), 96), 48, MAX_SIDE);
+    int side = pet_size(window);
     BOOL volume = volume_pressed();
     if (volume && !volume_held)
         kin_play(MEOW);
@@ -314,8 +303,13 @@ static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
             PostQuitMessage(0);
         if (id >= SCALE && id < SCALE + (int)ARRAYSIZE(sizes))
             scale = id - SCALE;
-        if (!paused && id >= PLAY && id < PLAY + (int)ARRAYSIZE(tricks))
+        if (!paused && id >= PLAY && id < PLAY + (int)ARRAYSIZE(tricks)) {
+            // TrackPopupMenu stops our ticks. Consume menu travel before playing the trick.
+            POINT point;
+            if (GetCursorPos(&point))
+                kin_tick(0, point.x, point.y, 0, pet_size(w));
             kin_play(tricks[id - PLAY].action);
+        }
         if (id == SOUND) {
             sound = !sound;
             if (!sound)
@@ -393,7 +387,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE old, LPSTR args, int show) {
                              .uID = 1,
                              .uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
                              .uCallbackMessage = TRAY,
-                             .hIcon = tray_icon(),
+                             .hIcon = LoadImageW(instance, MAKEINTRESOURCEW(1), IMAGE_ICON,
+                                                 GetSystemMetrics(SM_CXSMICON),
+                                                 GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR),
                              .szTip = L"Pointerkin"};
     if (window && canvas && image && timer && tray.hIcon && QueryPerformanceFrequency(&frequency) &&
         SelectObject(canvas, image) && add_icon()) {

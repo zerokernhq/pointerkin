@@ -11,6 +11,7 @@
 #include <dlfcn.h>
 #include <endian.h>
 #include <errno.h>
+#include <fontconfig/fontconfig.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <poll.h>
@@ -269,8 +270,11 @@ static void draw(float dt) {
             break;
         }
     }
-    XMoveWindow(d, pet, bound((int)kin_x() - side / 2, left, width),
-                bound((int)kin_y() - side / 2, top, height));
+    // Override-redirect windows have no window manager to keep them above newly opened apps.
+    XWindowChanges position = {.x = bound((int)kin_x() - side / 2, left, width),
+                               .y = bound((int)kin_y() - side / 2, top, height),
+                               .stack_mode = Above};
+    XConfigureWindow(d, pet, CWX | CWY | CWStackMode, &position);
     unsigned *p = kin_render(side);
     char shape[(MAX_SIDE + 7) / 8 * MAX_SIDE] = {0};
     for (int row = 0; row < side; row++) {
@@ -442,10 +446,10 @@ int main(void) {
         fputs("Pointerkin needs X Shape 1.1 and a true-color display.\n", stderr);
         return 1;
     }
-    if (XRRQueryExtension(d, &randr_event, &b) && XRRQueryVersion(d, &a, &b) && (a > 1 || b >= 5)) {
+    if (XQueryExtension(d, RANDR_NAME, &a, &randr_event, &b) && XRRQueryVersion(d, &a, &b) &&
+        (a > 1 || (a == 1 && b >= 5)))
         XRRSelectInput(d, root, RRScreenChangeNotifyMask);
-        monitors_changed();
-    } else
+    else
         randr_event = 0;
     if (XQueryExtension(d, "XInputExtension", &xi, &a, &b)) {
         a = 2;
@@ -478,7 +482,7 @@ int main(void) {
     XMapWindow(d, panel);
     companion();
     listen(1);
-    double previous = now(), next = 0;
+    double previous = now(), next = 0, next_layout = 0;
     struct pollfd fd = {ConnectionNumber(d), POLLIN, 0};
     for (;;) {
         while (XPending(d)) {
@@ -489,6 +493,11 @@ int main(void) {
         }
         double t = now();
         if (!paused && t >= next) {
+            // A logical monitor split can change without a RandR screen size event.
+            if (randr_event && t >= next_layout) {
+                monitors_changed();
+                next_layout = t + 2;
+            }
             draw((float)(t - previous));
             previous = t;
             // Advance from the deadline so scheduler jitter does not accumulate.
@@ -518,5 +527,6 @@ done:
     XftFontClose(d, font);
     XftFontClose(d, heading);
     XCloseDisplay(d);
+    FcFini();
     return 0;
 }

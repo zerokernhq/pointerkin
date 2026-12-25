@@ -32,8 +32,11 @@ xdotool mousedown 1 mousemove 750 480
 sleep .6
 test "$first" != "$(xdotool getwindowgeometry "$pet")"
 xdotool mouseup 1
+# A newly raised window must remain clickable without hiding the companion.
+xdotool windowraise "$panel"
 xdotool mousemove --window "$panel" 65 294
 sleep .4
+xwininfo -root -children | grep 'Pointerkin' | head -1 | grep 'Pointerkin companion'
 xdotool click 1
 sleep .2
 if xdotool search --onlyvisible --name '^Pointerkin companion$'; then exit 1; fi

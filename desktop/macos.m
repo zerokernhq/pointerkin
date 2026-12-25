@@ -260,9 +260,16 @@ static NSBitmapImageRep *bitmap(int side) {
 }
 
 - (void)performTrick:(NSMenuItem *)item {
+    if (!timer)
+        return;
+    // Menu tracking can suspend the timer. Consume that movement before the new trick
+    // so the first frame doesn't cancel Meow or Load.
+    NSPoint mouse = NSEvent.mouseLocation;
+    kin_tick(0, mouse.x, -mouse.y, 0, sizes[scale]);
     previous = NSProcessInfo.processInfo.systemUptime;
     pending = 0;
     kin_play(tricks[item.tag]);
+    timer.fireDate = NSDate.date;
 }
 
 - (void)toggleSound:(NSMenuItem *)item {
@@ -297,12 +304,10 @@ static NSBitmapImageRep *bitmap(int side) {
 - (void)setupMenu {
     pet = MIDNIGHT;
     status = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
-    NSBitmapImageRep *icon = bitmap(36);
-    if (icon.bitmapData) {
-        memcpy(icon.bitmapData, kin_preview(36, MIDNIGHT, SIT, 0, 0, 0), 36 * 36 * 4);
-        NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(18, 18)];
-        [image addRepresentation:icon];
-        status.button.image = image;
+    NSImage *icon = [NSImage imageNamed:@"Pointerkin.png"];
+    if (icon) {
+        icon.size = NSMakeSize(18, 18);
+        status.button.image = icon;
     } else {
         status.button.title = @"P";
     }
