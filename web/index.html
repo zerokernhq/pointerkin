@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Pointerkin · Desktop companions</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./app.js" defer></script>
+  </head>
+  <body>
+    <svg class="sprites" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="down" viewBox="0 0 24 24">
+        <path
+          d="M12 3v12m-5-5 5 5 5-5M3 15v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"
+        />
+      </symbol>
+      <symbol id="pointer" viewBox="0 0 24 24">
+        <path d="m4 3 16 9-7 1.5L10 20Z" />
+      </symbol>
+      <symbol id="code" viewBox="0 0 24 24">
+        <path d="m7 6-5 6 5 6m10-12 5 6-5 6m-4-14-2 16" />
+      </symbol>
+      <symbol id="play" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M6 4v16l14-8Z" />
+      </symbol>
+      <symbol id="pause" viewBox="0 0 24 24">
+        <path stroke-width="4" d="M8 5v14m8-14v14" />
+      </symbol>
+      <symbol id="next" viewBox="0 0 24 24">
+        <path d="M18 5v14M5 5l9 7-9 7Z" />
+      </symbol>
+    </svg>
+    <a class="skip" href="#playground">Skip to playground</a>
+    <main>
+      <section class="hero" id="top">
+        <header>
+          <a class="brand" href="#top">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 48 48"
+              fill="#ffbd31"
+              stroke="currentColor"
+              stroke-width="3.1"
+              stroke-linejoin="round"
+            >
+              <path d="M4 4 42 24 27 28 20 43Z" />
+              <path
+                d="m32 8 1-5m5 11 5-4m-2 10 5-.2"
+                stroke-linecap="round"
+              /></svg
+            >Pointerkin</a
+          >
+          <nav aria-label="Main">
+            <a href="#playground">Playground</a>
+            <a href="#animations">Animations</a>
+            <a href="#download">Downloads</a>
+          </nav>
+          <a href="./downloads/pointerkin-source.zip" download class="source"
+            ><svg class="icon" aria-hidden="true"><use href="#code" /></svg
+            >Source<span> code</span></a
+          >
+        </header>
+        <svg
+          class="clouds"
+          viewBox="0 0 1440 620"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <path
+              id="cloud"
+              d="M26 81C-13 81-3 44 24 48 21 26 42 11 59 25 87-21 150 1 150 44 172 31 194 42 196 58 224 53 239 81 210 81Z"
+            />
+          </defs>
+          <g fill="#fffdf2">
+            <use href="#cloud" transform="translate(-80,213) scale(1.47)" />
+            <use href="#cloud" transform="translate(310,101) scale(.36)" />
+            <use href="#cloud" transform="translate(1230,142) scale(1.4)" />
+            <use href="#cloud" transform="translate(1145,440) scale(.7)" />
+            <use href="#cloud" transform="translate(97,456) scale(.68)" />
+          </g>
+        </svg>
+        <svg class="sun" viewBox="0 0 170 170" aria-hidden="true">
+          <g
+            fill="none"
+            stroke="#ffb628"
+            stroke-width="7"
+            stroke-linecap="round"
+          >
+            <path id="rays" d="M85 7v14M85 149v14M7 85h14M149 85h14" />
+            <use href="#rays" transform="rotate(30 85 85)" />
+            <use href="#rays" transform="rotate(60 85 85)" />
+          </g>
+          <circle cx="85" cy="85" r="51" fill="#ffcb38" />
+          <g fill="#262239">
+            <ellipse cx="72" cy="80" rx="3.5" ry="6" />
+            <ellipse cx="100" cy="80" rx="3.5" ry="6" />
+          </g>
+          <path
+            fill="none"
+            d="M78 92q7 9 15 0"
+            stroke="#262239"
+            stroke-linecap="round"
+            stroke-width="3"
+          />
+          <g fill="#ff9462">
+            <ellipse cx="59" cy="92" rx="8" ry="5" />
+            <ellipse cx="112" cy="92" rx="8" ry="5" />
+          </g>
+        </svg>
+        <div class="flight" aria-hidden="true">
+          <svg viewBox="0 0 270 160">
+            <path
+              d="M270 135C132 142 136 27 194 62S115 176 49 51"
+              fill="none"
+              stroke="#3b657b"
+              stroke-width="2.5"
+              stroke-dasharray="7 10"
+              stroke-linecap="round"
+            />
+          </svg>
+          <canvas id="fly" width="220" height="220"></canvas>
+        </div>
+        <div class="intro">
+          <h1>Tiny friends for<br />your cursor<span>.</span></h1>
+          <p>
+            Free, open-source desktop pets that follow your pointer, react to
+            clicks and nap when you do.
+          </p>
+          <div class="actions">
+            <a href="#download" class="button primary"
+              ><svg class="icon" aria-hidden="true"><use href="#down" /></svg
+              >Get Pointerkin</a
+            >
+            <a href="#playground" class="button"
+              ><svg class="icon" aria-hidden="true"><use href="#play" /></svg
+              >Try playground</a
+            >
+          </div>
+        </div>
+        <div class="meadow" aria-hidden="true">
+          <svg class="field" viewBox="0 0 1440 336" preserveAspectRatio="none">
+            <defs>
+              <path
+                id="bush"
+                d="M0 80V36Q4-32 48 19Q60-11 81 4Q101 18 100 38Q135 24 146 61Q157 43 173 72V80Z"
+              />
+              <g
+                id="grass"
+                fill="none"
+                stroke="#629e56"
+                stroke-width="4"
+                stroke-linecap="round"
+              >
+                <path d="M0 2l5 7M11 7l5-9" />
+              </g>
+            </defs>
+            <path
+              d="M0 23Q183 3 470 150T1050 116Q1262 6 1440 25V330H0Z"
+              fill="#9bce8b"
+            />
+            <g fill="#62ae7a">
+              <use href="#bush" transform="translate(-26 21) scale(1.4)" />
+              <use href="#bush" transform="translate(239 93) scale(.74)" />
+              <use
+                href="#bush"
+                transform="translate(1490 0) scale(-1.55 1.54)"
+              />
+              <use
+                href="#bush"
+                transform="translate(1242 61) scale(-1.16 1.16)"
+              />
+            </g>
+            <path
+              fill="#addd77"
+              d="M0 88Q325 76 686 159Q1140 95 1440 59V336H0Z"
+            />
+            <path
+              fill="#c4e77f"
+              d="M0 218Q474 87 890 146Q1172 185 1440 117V336H0Z"
+            />
+            <path
+              fill="#afd969"
+              d="M0 267Q170 278 295 300T769 315Q981 279 1122 293Q1315 300 1440 242V336H0Z"
+            />
+            <g opacity=".8">
+              <use href="#grass" x="104" y="122" />
+              <use href="#grass" x="304" y="201" />
+              <use href="#grass" x="371" y="287" />
+              <use href="#grass" x="504" y="245" />
+              <use href="#grass" x="861" y="304" />
+              <use href="#grass" x="973" y="267" />
+              <use href="#grass" x="1112" y="173" />
+              <use href="#grass" x="1295" y="121" />
+              <use href="#grass" x="1142" y="313" />
+            </g>
+            <g fill="#e9f7ac">
+              <ellipse cx="570" cy="292" rx="26" ry="4" />
+              <ellipse cx="676" cy="255" rx="33" ry="5" />
+              <ellipse cx="1201" cy="188" rx="26" ry="5" />
+              <ellipse cx="380" cy="172" rx="31" ry="6" />
+            </g>
+          </svg>
+          <svg
+            class="flowers"
+            viewBox="0 0 1440 320"
+            preserveAspectRatio="xMidYMax meet"
+          >
+            <defs>
+              <g id="stem">
+                <path
+                  d="M2 83Q8 23 0 0"
+                  stroke="#357758"
+                  stroke-width="5"
+                  fill="none"
+                />
+                <path
+                  d="M4 68Q-41 56-32 37Q-20 23 4 68M4 51Q21 6 35 21Q42 35 4 51"
+                  fill="#479c5d"
+                />
+              </g>
+              <g id="bloom">
+                <use href="#stem" />
+                <g fill="currentColor">
+                  <ellipse id="petal" cx="0" cy="-17" rx="10" ry="15" />
+                  <use href="#petal" transform="rotate(60)" />
+                  <use href="#petal" transform="rotate(120)" />
+                  <use href="#petal" transform="rotate(180)" />
+                  <use href="#petal" transform="rotate(240)" />
+                  <use href="#petal" transform="rotate(300)" />
+                </g>
+                <circle r="12" fill="#ffb823" />
+              </g>
+              <g id="tulip">
+                <use href="#stem" />
+                <path
+                  d="M-21-14Q-21-26-10-16L-5-11Q2-43 11-13Q28-37 23-6Q17 28-11 14Q-22 8-21-14Z"
+                  fill="currentColor"
+                />
+              </g>
+              <g id="garden">
+                <path
+                  fill="#66af60"
+                  d="M0 319V144Q12 118 42 140Q72 150 59 192Q131 135 115 221Q147 168 174 194Q208 226 192 252Q268 227 270 285Q327 251 347 325Z"
+                />
+                <path
+                  fill="#448b58"
+                  d="M0 320V215Q62 194 82 267Q144 224 165 282Q192 281 217 321Z"
+                />
+              </g>
+            </defs>
+            <use href="#garden" />
+            <use
+              href="#garden"
+              transform="translate(1440 64) scale(-1.15 .8)"
+            />
+            <g color="#fffdf1">
+              <use
+                href="#bloom"
+                transform="translate(148 194) rotate(-14) scale(1.08)"
+              />
+              <use
+                href="#bloom"
+                transform="translate(310 166) rotate(15) scale(.46)"
+              />
+              <use
+                href="#bloom"
+                transform="translate(413 227) rotate(-6) scale(.31)"
+              />
+              <use
+                href="#bloom"
+                transform="translate(1113 202) rotate(-8) scale(.57)"
+              />
+              <use
+                href="#bloom"
+                transform="translate(1325 175) rotate(12) scale(1.26)"
+              />
+            </g>
+            <g color="#ff806b">
+              <use
+                href="#tulip"
+                transform="translate(68 148) rotate(-9) scale(.92)"
+              />
+              <use
+                href="#tulip"
+                transform="translate(254 239) rotate(11) scale(.8)"
+              />
+              <use
+                href="#tulip"
+                transform="translate(1220 201) rotate(-12) scale(1.05)"
+              />
+              <use
+                href="#tulip"
+                transform="translate(1385 261) rotate(15) scale(.82)"
+              />
+              <use
+                href="#tulip"
+                transform="translate(1003 259) rotate(16) scale(.48)"
+              />
+            </g>
+            <g color="#ffda4f">
+              <use
+                href="#bloom"
+                transform="translate(45 244) rotate(-16) scale(.83)"
+              />
+              <use
+                href="#bloom"
+                transform="translate(1174 279) rotate(-14) scale(.8)"
+              />
+              <use href="#bloom" transform="translate(1075 132) scale(.44)" />
+            </g>
+          </svg>
+          <div class="cast">
+            <div><canvas id="cat" width="320" height="320"></canvas></div>
+            <svg
+              class="big-pointer"
+              viewBox="0 0 66 82"
+              fill="#fffef6"
+              stroke="#212238"
+              stroke-linejoin="round"
+              stroke-width="4.6"
+              stroke-linecap="round"
+            >
+              <path d="M12 22 20 68 31 56 44 76 54 69 41 50 57 47Z" />
+              <path d="m20 9 3-6m8 15 9-6M6 11l-3-6" />
+            </svg>
+            <div><canvas id="pup" width="320" height="320"></canvas></div>
+          </div>
+        </div>
+        <button class="motion" id="motion" aria-label="Pause scenery">
+          <svg class="icon" aria-hidden="true"><use href="#pause" /></svg>
+        </button>
+      </section>
+      <section class="sandbox" id="playground" tabindex="-1">
+        <div class="wrap">
+          <h2>Playground</h2>
+          <p id="instructions">
+            Pick a friend, then move, click or drag inside the field.
+          </p>
+          <noscript>Enable JavaScript to run the playground.</noscript>
+          <p id="error" hidden role="alert">
+            The playground couldn’t load. Open this page on a local web server
+            with kin.wasm in the same folder.
+          </p>
+          <div
+            id="pets"
+            tabindex="-1"
+            class="choices"
+            role="group"
+            aria-label="Pet"
+          ></div>
+          <div class="stage" id="stage">
+            <canvas
+              id="actor"
+              width="192"
+              height="192"
+              role="img"
+              aria-label="Ginger cat"
+            ></canvas>
+            <span id="status">Idle</span>
+            <button class="motion" id="hold" aria-label="Pause playground">
+              <svg class="icon" aria-hidden="true"><use href="#pause" /></svg>
+            </button>
+          </div>
+          <div id="animations">
+            <div class="tools">
+              <div class="switch" role="group" aria-label="Mode">
+                <button id="follow" aria-pressed="true">Follow cursor</button>
+                <button id="clips" aria-pressed="false">Animations</button>
+              </div>
+              <div id="reaction" class="reaction">
+                Try a right click or shake the pointer
+              </div>
+              <div id="player" hidden>
+                <button id="prev" aria-label="Previous frame">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#next" />
+                  </svg>
+                </button>
+                <button id="run" aria-label="Pause animation">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#pause" />
+                  </svg>
+                </button>
+                <button id="next-frame" aria-label="Next frame">
+                  <svg class="icon" aria-hidden="true">
+                    <use href="#next" />
+                  </svg>
+                </button>
+                <input
+                  type="range"
+                  aria-label="Frame"
+                  id="frame"
+                  min="1"
+                  max="60"
+                  value="1"
+                />
+                <output for="frame" id="count">1 / 60</output>
+                <select id="speed" aria-label="Speed">
+                  <option value=".25">0.25×</option>
+                  <option value=".5">0.5×</option>
+                  <option selected value="1">1×</option>
+                  <option value="2">2×</option>
+                </select>
+                <select id="direction" aria-label="Direction">
+                  <option>Up</option>
+                  <option>Up right</option>
+                  <option selected>Right</option>
+                  <option>Down right</option>
+                  <option>Down</option>
+                  <option>Down left</option>
+                  <option>Left</option>
+                  <option>Up left</option>
+                </select>
+              </div>
+            </div>
+            <div id="quick" role="group" aria-label="Reactions"></div>
+            <div id="list" hidden role="group" aria-label="Animations"></div>
+            <div
+              id="strip"
+              hidden
+              role="group"
+              aria-label="Sample frames"
+            ></div>
+          </div>
+        </div>
+      </section>
+      <section id="download">
+        <div class="wrap">
+          <h2>Get Pointerkin</h2>
+          <p>Runs locally, with no accounts, tracking or file uploads.</p>
+          <div class="platform">
+            <h3>Windows</h3>
+            <span>64-bit · Portable build</span>
+            <a
+              class="button"
+              href="./downloads/pointerkin-windows-x64.zip"
+              download
+              ><svg class="icon" aria-hidden="true"><use href="#down" /></svg
+              >Windows ZIP</a
+            >
+          </div>
+          <div class="platform">
+            <h3>Linux</h3>
+            <span>x86-64 · X11 sessions</span>
+            <a
+              class="button"
+              href="./downloads/pointerkin-linux-x64.tar.gz"
+              download
+              ><svg class="icon" aria-hidden="true"><use href="#down" /></svg
+              >Linux TAR.GZ</a
+            >
+          </div>
+          <div class="platform">
+            <h3>macOS</h3>
+            <span>Build from source · Untested</span>
+            <a class="button" href="./downloads/pointerkin-source.zip" download
+              ><svg class="icon" aria-hidden="true"><use href="#code" /></svg
+              >Source ZIP</a
+            >
+          </div>
+          <p class="note">
+            Preview builds are unsigned.
+            <a href="./downloads/SHA256SUMS" download
+              >Download SHA-256 checksums</a
+            >
+            to verify your archive.
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="#top">Pointerkin</a>
+      <a href="./downloads/pointerkin-source.zip" download>Source code</a>
+      <a href="#top">Back to top ↑</a>
+    </footer>
+  </body>
+</html>
