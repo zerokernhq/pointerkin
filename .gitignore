@@ -1,7 +1,6 @@
 /build/
 /dist/
 /web/kin.wasm
-/web/model.bundle.js
 /web/downloads/
 node_modules/
 *.o

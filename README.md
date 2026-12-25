@@ -1,6 +1,8 @@
+<img src="web/logo.png" alt="" width="64">
+
 # Pointerkin
 
-Midnight is a black cat and Ginger is an orange tabby. Both follow your pointer on Windows, Linux (X11) and macOS. The desktop apps draw a lightweight illustrated cat. The browser playground uses [Three.js](web/LICENSE-three.txt) for the kittens and falls back to the desktop artwork if WebGL 2 is unavailable. Both share the same C gesture engine and generate their sounds locally.
+Midnight is a black cat and Ginger is an orange tabby. They follow your pointer, chase yarn in the playground and curl up when you stop moving. The desktop apps and browser share a C renderer, gesture engine and locally generated sounds.
 
 ## Run a preview build
 
@@ -10,7 +12,7 @@ Midnight is a black cat and Ginger is an orange tabby. Both follow your pointer 
 
 Preview binaries are unsigned. Linux testing used Ubuntu 24.04 with Xvfb. Windows testing used Wine. Do not override operating system security warnings. You can build from reviewed source instead.
 
-Move slowly or quickly, reverse direction several times, click either button, middle-click, drag or scroll. Hold the pointer still to see the companion sit, lie down and sleep. Sound starts muted on desktop. Use Sound in the Windows or macOS menu, or M in the Linux control window. Linux audio requires `libpulse-simple.so.0` with a PulseAudio or compatible PipeWire server. Mouse events continue to reach the window underneath.
+Move slowly or quickly, reverse direction several times, click either button, middle-click, drag or scroll. Hold the pointer still to see the companion sit, lie down and sleep. Sound starts muted on desktop. Use Sound in the Windows or macOS menu, or M in the Linux control window. Linux audio requires `libpulse-simple.so.0` with a PulseAudio or compatible PipeWire server. Mouse events continue to reach the window underneath. The desktop keeps the system pointer visible for precise work. Windows checks for volume keys, Linux responds to volume keys delivered to its focused controls, and macOS listens for output volume or mute changes. These may trigger a meow depending on the device and operating system.
 
 ## Privacy
 
@@ -41,27 +43,26 @@ For an optional local malware scan, use ClamAV with current definitions. For exa
 
 ## Build and test
 
-Run these commands in the project root. GNU Make, a C11 compiler and the development headers for the selected platform are needed. The Linux build also needs pkg-config. The browser module uses Clang with the WebAssembly target and LLD. Building the 3D bundle for the website also requires Node.js 22 or later and pnpm 10 or later.
+Run these commands in the project root. GNU Make, a C11 compiler and the development headers for the selected platform are needed. The Linux build also needs pkg-config. The browser module uses Clang with the WebAssembly target and LLD.
 
 ```sh
 # Ubuntu 24.04 build and test tools
 sudo apt-get install build-essential pkg-config libx11-dev libxext-dev libxi-dev libxrandr-dev libxft-dev clang-18 lld-18 gcc-mingw-w64-x86-64 xvfb xauth xdotool fonts-dejavu-core python3
-pnpm install --frozen-lockfile --ignore-scripts
 make test linux windows web
 xvfb-run -a timeout 15 tests/x11.sh
 make serve
 ```
 
-Open [the playground](http://127.0.0.1:8080/). The cat replaces the pointer over the meadow. Click either mouse button for a paw tap, middle-click for both paws, scroll to roll or drag the yarn to stretch. Shake gently to purr or quickly to spin. The trick buttons also work with a keyboard or touch. Press M to mute or enable sounds. Browsers can require a click or tap before audio starts.
+Open [the playground](http://127.0.0.1:8080/). The cat replaces the pointer in the play area. Use the size slider to change the moving cat’s size. Click either mouse button for a paw tap, middle-click for both paws, scroll to roll or drag the yarn to stretch. Shake gently to purr or quickly to spin. The trick buttons also work with a keyboard or touch. Choose Volume to hear a meow and adjust the sound level. Press M to mute and Space to pause when the play area has focus. Browsers can require a click or tap before audio starts.
 
 `make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC and Make, use `make windows WIN_CC=gcc`. Override `WASM_CC` to choose another Clang installation. The desktop executables do not load WebAssembly.
 
 ## Maintain and contribute
 
-- `core/kin.c` handles gesture recognition, timing and movement. `core/art.c` draws the desktop cats, `core/sound.c` synthesizes short effects and `web/model.js` poses the 3D kittens. The hosts in `desktop/` provide menus, input and transparent windows. The static site lives in `web/`.
+- `core/kin.c` handles gesture recognition, timing and movement. `core/art.c` draws the cats for every platform and `core/sound.c` synthesizes short effects. The hosts in `desktop/` provide menus, input and transparent windows. The static site lives in `web/`.
 - Keep artwork original and document rights for contributions. Add a behavior test when changing interaction logic. For animation changes, check the smallest desktop size and multiple directions in the playground. For host changes, check click-through, sleep, pause, monitor changes and exit on the affected platform.
 - Run `make test` and the affected builds. Format C and Objective-C with clang-format, and web source with Prettier. Include the tested OS, steps and relevant screenshots in a pull request. Keep local profiles, binaries and personal paths out of commits.
 - For release packaging, use a clean checkout on x64 Linux. Build with `make -B test linux windows web`, then run `python3 tools/package.py`. This generates download archives from the binaries and committed source plus a checksum manifest under `web/downloads/`. Serve the complete `web/` directory after packaging. The macOS workflow builds a separate artifact. Check native behavior, signatures and checksums before publishing.
 - The verification workflow builds and tests on Linux and macOS. It cross-compiles the Windows executable on Linux. It does not publish a release.
 
-Code and original character artwork are available under the [MIT license](LICENSE). The meadow background was generated for this project with OpenAI image generation. Bagel Fat One and DM Sans use the SIL Open Font License. See [Bagel](web/OFL-Bagel.txt) and [DM Sans](web/OFL-DMSans.txt) for the notices.
+Code and original character artwork are available under the [MIT license](LICENSE). The logo was generated for Pointerkin with OpenAI image generation. The [DM Sans license](web/OFL-DMSans.txt) covers the bundled font.

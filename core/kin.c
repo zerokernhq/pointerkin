@@ -1,13 +1,18 @@
 #include "kin.h"
 
-static const float durations[ACTION_COUNT] = {
-    [IDLE] = 3.8f,     [WALK] = .68f,      [RUN] = .42f,      [SIT] = 3.4f,
-    [LOADING] = 1.5f,  [LIE_DOWN] = .9f,   [SLEEP] = 3.2f,    [WAKE] = .56f,
-    [PAW_LEFT] = .42f, [PAW_RIGHT] = .42f, [PAW_BOTH] = .52f, [SPIN] = 2.5f,
-    [PURR] = 2.4f,     [STRETCH] = 1.6f,   [MEOW] = 1.0f,     [ROLL] = .65f};
+// Preview cadence. Live motion interpolates the same poses at the display rate.
+static const struct {
+    int frames;
+    float seconds;
+} clips[ACTION_COUNT] = {[IDLE] = {32, 4},         [WALK] = {16, .72f},     [RUN] = {12, .44f},
+                         [SIT] = {32, 4},          [LOADING] = {32, 3.2f},  [LIE_DOWN] = {32, 2.1f},
+                         [SLEEP] = {32, 3.6f},     [WAKE] = {42, 2.8f},     [PAW_LEFT] = {16, .42f},
+                         [PAW_RIGHT] = {16, .42f}, [PAW_BOTH] = {20, .52f}, [SPIN] = {48, 3.6f},
+                         [PURR] = {40, 2.6f},      [STRETCH] = {24, 2.8f},  [MEOW] = {28, 1.1f},
+                         [ROLL] = {24, .64f}};
 static struct {
     Transition transition;
-    int started, pet, action, held, once, reversals, sounded, reverse, dragging;
+    int started, pet, action, held, once, reversals, sounded, reverse, dragging, queued;
     float x, y, px, py, facing, look, age, clock, rest, speed, press_x, press_y;
     float heading_x, heading_y, vx, vy, bend, scale, pace;
     float shake_time, stroke_x, stroke_y, cooldown;
@@ -23,28 +28,40 @@ static void change(int action) {
         state.transition = (Transition){state.action, limit(kin_phase(), 0, 1), 0};
         int gait = action == WALK || action == RUN;
         int moving = state.action == WALK || state.action == RUN;
-        state.age = gait && moving ? state.age * durations[action] / durations[state.action] : 0;
+        state.age =
+            gait && moving ? state.age * clips[action].seconds / clips[state.action].seconds : 0;
         state.action = action;
+        state.queued = 0;
         state.sounded = 0;
     }
 }
 
-float kin_duration(int action) { return (unsigned)action < ACTION_COUNT ? durations[action] : 0; }
+int kin_frames(int action) { return (unsigned)action < ACTION_COUNT ? clips[action].frames : 0; }
+float kin_duration(int action) {
+    return (unsigned)action < ACTION_COUNT ? clips[action].seconds : 0;
+}
 
 void kin_play(int action) {
     if ((unsigned)action >= ACTION_COUNT)
         return;
+    if (action == state.action && action >= PAW_LEFT && action <= PAW_BOTH && kin_phase() < .58f) {
+        state.queued = action;
+        return;
+    }
+    state.queued = 0;
     change(action);
     state.age = 0;
     state.sounded = state.reverse = 0;
-    state.rest = 0;
-    state.once = 1;
+    state.rest = action == LIE_DOWN ? 8 : action == SLEEP ? 8 + clips[LIE_DOWN].seconds : 0;
+    state.once = action != LIE_DOWN && action != SLEEP;
 }
 
 void kin_pet(int pet) {
     if ((unsigned)pet >= PET_COUNT)
         return;
     state.pet = pet;
+    state.queued = state.reversals = state.dragging = 0;
+    state.stroke_x = state.stroke_y = state.shake_time = 0;
     state.once = 0;
     state.rest = 0;
     change(IDLE);
@@ -88,11 +105,19 @@ static void react(int buttons, float x, float y, float size) {
         state.press_y = y;
     }
     if (state.dragging) {
-        change(STRETCH);
-        state.age = limit(state.age, 0, durations[STRETCH] * .5f);
-        state.once = 0;
+        state.once = state.queued = 0;
+        if (state.speed > size * 2.5f) {
+            change(RUN);
+        } else {
+            if (state.action != STRETCH) {
+                change(STRETCH);
+                state.age = clips[STRETCH].seconds * .24f;
+            }
+            if (kin_phase() > .62f)
+                state.age -= clips[STRETCH].seconds * .24f;
+        }
     } else if (buttons & WHEEL) {
-        if (state.action != ROLL || state.age >= durations[ROLL]) {
+        if (state.action != ROLL || state.age >= clips[ROLL].seconds) {
             kin_play(ROLL);
             state.reverse = buttons & REVERSE;
         }
@@ -111,14 +136,10 @@ static void react(int buttons, float x, float y, float size) {
 // Normalizing a straight blend alone would snap from left to right at zero.
 static void turn(float dt) {
     float x = state.facing, y = state.look;
-    if (state.rest > 1.3f && !state.once) {
-        state.heading_x = state.heading_x < 0 ? -.4f : .4f;
-        state.heading_y = .916515f;
-    }
     float u = state.heading_x, v = state.heading_y;
     float dot = x * u + y * v;
     float cross = x * v - y * u;
-    float angular = dt / (dt + (state.rest > 1.3f ? .18f : .052f));
+    float angular = dt / (dt + .052f);
     if (dot < 0) {
         float side = cross < 0 ? -1.f : 1.f;
         u = -side * y;
@@ -145,16 +166,28 @@ static float follow(float position, float *velocity, float target, float dt, flo
     return target + (offset + impulse) * decay;
 }
 
+// Hold the current octant an extra few degrees at its boundary.
+static void steer(void) {
+    float x = state.vx / state.speed, y = state.vy / state.speed;
+    if (x * state.heading_x + y * state.heading_y > .89f)
+        return;
+    float ax = __builtin_fabsf(x), ay = __builtin_fabsf(y);
+    float u = ay > .92388f ? 0 : ax > .92388f ? 1 : .70710678f;
+    float v = ax > .92388f ? 0 : ay > .92388f ? 1 : .70710678f;
+    state.heading_x = x < 0 ? -u : u;
+    state.heading_y = y < 0 ? -v : v;
+}
+
 static int behavior(float size) {
-    if (state.rest >= 11 + durations[LIE_DOWN])
+    if (state.rest >= 8 + clips[LIE_DOWN].seconds)
         return SLEEP;
-    if (state.rest >= 11)
+    if (state.rest >= 8)
         return LIE_DOWN;
-    if (state.rest >= 3)
+    if (state.rest >= 4)
         return SIT;
     if (state.pace > size * (state.action == RUN ? 2.0f : 2.85f))
         return RUN;
-    if (state.speed > size * .15f)
+    if (state.speed > size * (state.action == WALK ? .08f : .13f))
         return WALK;
     return IDLE;
 }
@@ -167,7 +200,8 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.started = 1;
         state.px = x;
         state.py = y;
-        state.facing = state.heading_x = 1;
+        state.facing = state.heading_x = -.42f;
+        state.look = state.heading_y = .907524f;
         state.x = x;
         state.y = y;
     }
@@ -177,7 +211,7 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
     state.transition.progress += dt / fade;
     if (state.transition.progress < 1 &&
         (state.transition.from == WALK || state.transition.from == RUN)) {
-        state.transition.phase += dt / durations[state.transition.from];
+        state.transition.phase += dt / clips[state.transition.from].seconds;
         if (state.transition.phase >= 1)
             state.transition.phase -= 1;
     }
@@ -186,8 +220,11 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.clock -= 3600.f;
     float rate = 1;
     if (!state.once && (state.action == WALK || state.action == RUN))
-        rate = state.action == WALK ? limit(state.speed * .68f / (size * .36f), .58f, 1.42f)
-                                    : limit(.78f + state.pace / (size * 16), .9f, 1.42f);
+        rate = state.action == WALK
+                   ? limit(state.speed * clips[WALK].seconds / (size * .36f), .58f, 1.42f)
+                   : limit(.78f + state.pace / (size * 16), .9f, 1.42f);
+    if (state.action == WAKE && state.speed > size * .5f)
+        rate = 7;
     state.age += dt * rate;
     state.rest += dt;
     state.cooldown -= dt;
@@ -195,15 +232,19 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
     float dx = x - state.px, dy = y - state.py;
     float distance = length(dx, dy);
     int asleep = state.action == SLEEP || state.action == LIE_DOWN;
-    if (distance > (asleep ? 3.f : 0.f) || buttons) {
+    if (distance > (asleep ? 3.f : 1.5f) || buttons) {
         if (asleep)
             kin_play(WAKE);
-        else if (state.action == SIT)
+        else if (state.action == SIT || state.action == LOADING ||
+                 (distance > size * .04f &&
+                  (state.action == MEOW ||
+                   ((state.action == SPIN || state.action == PURR) && state.age > .32f))))
             state.once = 0;
         state.rest = 0;
         state.px = x;
         state.py = y;
-        shake(dx, dy, (float)size);
+        if (!(buttons & YARN))
+            shake(dx, dy, (float)size);
     }
     float h = 32 * dt;
     float decay = 1 / (1 + h + .48f * h * h + .235f * h * h * h);
@@ -220,28 +261,28 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
     // A reversal cancels the velocity vector briefly. Filter its magnitude
     // separately so a turn cannot restart the gait in mid-stride.
     state.pace += (state.speed - state.pace) * dt / (dt + .047f);
-    if (state.speed > size * .15f && state.action != ROLL) {
-        state.heading_x = state.vx / state.speed;
-        state.heading_y = state.vy / state.speed;
-    }
+    if (state.speed > size * .10f && state.action != ROLL)
+        steer();
     turn(dt);
     react(buttons, x, y, (float)size);
-    if (state.age >= durations[state.action]) {
+    if (state.queued && kin_phase() >= .70f)
+        kin_play(state.queued);
+    if (state.age >= clips[state.action].seconds) {
         state.once = 0;
         if (state.action == LIE_DOWN || state.action == WAKE || state.action == SPIN)
-            state.age = durations[state.action];
+            state.age = clips[state.action].seconds;
         else
-            state.age -= durations[state.action];
+            state.age -= clips[state.action].seconds;
     }
     if (!state.once && !state.dragging) {
         int next = behavior((float)size);
-        if (state.action == LIE_DOWN && state.age >= durations[LIE_DOWN] && state.rest >= 11)
+        if (state.action == LIE_DOWN && state.age >= clips[LIE_DOWN].seconds && state.rest >= 8)
             next = SLEEP;
         change(next);
     }
 }
 
-float kin_phase(void) { return state.age / durations[state.action]; }
+float kin_phase(void) { return state.age / clips[state.action].seconds; }
 float kin_time(void) { return state.clock; }
 float kin_facing(void) { return state.facing; }
 float kin_look(void) { return state.look; }

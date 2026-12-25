@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "kin.h"
+#include <X11/XF86keysym.h>
 #include <X11/Xft/Xft.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -369,6 +370,15 @@ static int input(XEvent e, double *next) {
             key = XK_space;
         if (y >= 274 && y < 318 && x >= 243 && x < 373)
             key = XK_q;
+    }
+    // Only react to media keys delivered to our focused window. Desktop shortcuts keep priority.
+    if (key == XF86XK_AudioRaiseVolume || key == XF86XK_AudioLowerVolume ||
+        key == XF86XK_AudioMute) {
+        if (!paused && kin_action() != MEOW) {
+            kin_play(MEOW);
+            *next = 0;
+        }
+        return 1;
     }
     if (key == XK_q)
         return 0;

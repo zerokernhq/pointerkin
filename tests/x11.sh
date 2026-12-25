@@ -10,16 +10,23 @@ panel=$(timeout 5 xdotool search --sync --onlyvisible --name '^Pointerkin$' | he
 pet=$(timeout 5 xdotool search --sync --onlyvisible --name '^Pointerkin companion$' | head -1)
 test -n "$panel" && test -n "$pet"
 xdotool windowfocus "$panel"
+xdotool mousemove 1 1
+sleep .4
+xdotool getwindowgeometry "$pet" | grep 'Position: 0,0 '
 xdotool mousemove 400 300
 sleep .5
 first=$(xdotool getwindowgeometry "$pet")
-xdotool mousemove 750 480
+xdotool mousedown 1 mousemove 750 480
 sleep .6
 test "$first" != "$(xdotool getwindowgeometry "$pet")"
+xdotool mouseup 1
 xdotool mousemove --window "$panel" 65 294
 sleep .4
 xdotool click 1
 sleep .2
+if xdotool search --onlyvisible --name '^Pointerkin companion$'; then exit 1; fi
+xdotool key --window "$panel" XF86AudioRaiseVolume
+xdotool mousemove 650 450 click 2 click 3 click 4
 if xdotool search --onlyvisible --name '^Pointerkin companion$'; then exit 1; fi
 xdotool key --window "$panel" 1 space
 sleep .3
@@ -28,7 +35,7 @@ xdotool key --window "$panel" F9
 sleep .1
 xdotool getwindowgeometry "$pet" | grep 108x108
 xdotool mousemove --window "$panel" 280 122 click 1
-xdotool mousemove 700 360 click 4
+xdotool mousemove 700 360 click 2 click 3 click 4
 sleep .75
 xdotool click 5
 xdotool key --window "$panel" F1

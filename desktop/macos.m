@@ -1,6 +1,15 @@
 #import <Cocoa/Cocoa.h>
+#import <CoreAudio/CoreAudio.h>
 #include <math.h>
 #include "kin.h"
+
+static const AudioObjectPropertyAddress defaultOutput = {kAudioHardwarePropertyDefaultOutputDevice,
+                                                         kAudioObjectPropertyScopeGlobal, 0};
+static const AudioObjectPropertyAddress outputChanges[] = {
+    {kAudioDevicePropertyVolumeScalar, kAudioObjectPropertyScopeOutput,
+     kAudioObjectPropertyElementWildcard},
+    {kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput,
+     kAudioObjectPropertyElementWildcard}};
 
 static const int sizes[] = {48, 72, 108};
 static const int tricks[] = {MEOW, SPIN, LOADING, ROLL, PURR, STRETCH};
@@ -54,6 +63,8 @@ static NSBitmapImageRep *bitmap(int side) {
     int refresh, pending;
     NSInteger pet, scale;
     NSMenuItem *play;
+    AudioDeviceID output;
+    AudioObjectPropertyListenerBlock routeListener, volumeListener;
     NSSound *playing;
     NSMenuItem *sound;
     BOOL paused, asleep;
@@ -148,7 +159,45 @@ static NSBitmapImageRep *bitmap(int side) {
     }
 }
 
+// Follow the default output device without monitoring keystrokes or opening a microphone.
+- (void)trackOutput:(AudioDeviceID)device {
+    if (device == output)
+        return;
+    for (size_t i = 0; i < sizeof(outputChanges) / sizeof(outputChanges[0]); ++i) {
+        if (output)
+            AudioObjectRemovePropertyListenerBlock(output, &outputChanges[i],
+                                                   dispatch_get_main_queue(), volumeListener);
+        if (device)
+            AudioObjectAddPropertyListenerBlock(device, &outputChanges[i],
+                                                dispatch_get_main_queue(), volumeListener);
+    }
+    output = device;
+}
+
+- (void)defaultOutputChanged {
+    if (!timer)
+        return;
+    AudioDeviceID device = kAudioObjectUnknown;
+    UInt32 bytes = sizeof(device);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &defaultOutput, 0, NULL, &bytes,
+                                   &device) == noErr)
+        [self trackOutput:device];
+}
+
+- (void)volumeChanged {
+    if (timer && kin_action() != MEOW) {
+        kin_play(MEOW);
+        timer.fireDate = NSDate.date;
+    }
+}
+
 - (void)stop {
+    [self trackOutput:kAudioObjectUnknown];
+    if (routeListener)
+        AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &defaultOutput,
+                                               dispatch_get_main_queue(), routeListener);
+    routeListener = nil;
+    volumeListener = nil;
     [playing stop];
     [timer invalidate];
     timer = nil;
@@ -171,6 +220,19 @@ static NSBitmapImageRep *bitmap(int side) {
                                                      }];
     previous = NSProcessInfo.processInfo.systemUptime;
     [self tick:nil];
+    routeListener = ^(UInt32 count, const AudioObjectPropertyAddress *addresses) {
+      (void)count;
+      (void)addresses;
+      [owner defaultOutputChanged];
+    };
+    volumeListener = ^(UInt32 count, const AudioObjectPropertyAddress *addresses) {
+      (void)count;
+      (void)addresses;
+      [owner volumeChanged];
+    };
+    AudioObjectAddPropertyListenerBlock(kAudioObjectSystemObject, &defaultOutput,
+                                        dispatch_get_main_queue(), routeListener);
+    [self defaultOutputChanged];
     [panel orderFrontRegardless];
 }
 

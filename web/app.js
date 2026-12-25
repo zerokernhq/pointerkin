@@ -4,37 +4,33 @@ const byId = (id) => document.getElementById(id);
 const stage = byId("stage"),
   cat = byId("cat"),
   yarn = byId("yarn");
-const modelCanvas = byId("model"),
-  fallback = byId("actor");
+const actor = byId("actor"),
+  context = actor.getContext("2d");
+const volume = byId("volume"),
+  level = volume.querySelector("input");
+const scale = byId("size"),
+  trail = byId("trail").firstElementChild;
 const modal = byId("download");
 const tricks = [...byId("quick").children];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const prompt = matchMedia("(pointer: coarse)").matches
-  ? "Tap the grass or drag the yarn"
-  : "Move your pointer to play";
-const hints = [
-  "",
-  "Walk",
-  "Run",
-  "Sit",
-  "Loading",
-  "Getting comfy",
-  "Sleeping",
-  "Waking up",
-  "Left paw",
-  "Right paw",
-  "Both paws",
-  "Spin",
-  "Purr",
-  "Stretch",
-  "Meow",
-  "Roll",
-];
+// Values shared with the action and input enums in core/kin.h.
+const IDLE = 0,
+  WALK = 1,
+  RUN = 2,
+  SIT = 3,
+  LIE_DOWN = 5,
+  SLEEP = 6,
+  PAW_LEFT = 8,
+  PAW_BOTH = 10,
+  SPIN = 11,
+  PURR = 12,
+  STRETCH = 13,
+  MEOW = 14;
 const WHEEL = 8,
   REVERSE = 16,
   YARN = 32;
 
-let engine, model, audio, source, frame;
+let engine, gain, audio, source, frame;
 let pet = 1,
   paused = reduced.matches,
   muted = false;
@@ -46,11 +42,11 @@ let held = 0,
   last = 0,
   dirty = true,
   shown = -1;
-let ballRadius,
-  ballX,
+let ballX,
   ballY,
   rotation = 0,
-  reach = 0;
+  pixels,
+  volumeTimer;
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 const active = () => !paused && !document.hidden && !modal.open;
 
@@ -91,7 +87,12 @@ function sound() {
   source?.stop();
   source = audio.createBufferSource();
   source.buffer = buffer;
-  source.connect(audio.destination);
+  if (!gain) {
+    gain = audio.createGain();
+    gain.connect(audio.destination);
+  }
+  gain.gain.value = level.valueAsNumber / 100;
+  source.connect(gain);
   source.start();
 }
 
@@ -101,24 +102,14 @@ function layout() {
   ceiling = document.querySelector("header").getBoundingClientRect().bottom;
   bottom = byId("dock").getBoundingClientRect().top;
   portraitSize = Math.round(
-    Math.min(width * 0.63, (bottom - ceiling) * 0.72, 440),
+    Math.min(width * 0.75, (bottom - ceiling) * 0.81, 512),
   );
-  size = portraitSize;
-  cat.style.width = size + "px";
-  center();
-  yarn.style.left = yarn.style.top = "";
-  byId("ball").style.transform = "";
-  const rect = yarn.getBoundingClientRect();
-  ballRadius = rect.width * 0.31;
-  ballX = rect.x + rect.width * 0.36;
-  ballY = rect.y + rect.height * 0.45;
-  dirty = true;
-}
-
-function center() {
-  presenting = true;
-  x = width * 0.5;
-  y = (ceiling + bottom) * 0.5 + (bottom - ceiling) * 0.057;
+  if (presenting) {
+    size = portraitSize;
+    x = width / 2 - size * 0.217;
+    y = (ceiling + bottom) / 2 + size * 0.505;
+  }
+  home();
   dirty = true;
 }
 
@@ -126,57 +117,74 @@ function status() {
   const action = engine.kin_action();
   if (action === shown) return;
   shown = action;
+  const selected =
+    action === SLEEP
+      ? LIE_DOWN
+      : action === IDLE || action === RUN || action === SIT
+        ? WALK
+        : action;
   tricks.forEach((b) =>
-    b.toggleAttribute("data-active", +b.dataset.act === action),
+    b.toggleAttribute("data-active", +b.dataset.act === selected),
   );
-  byId("hint").textContent = paused
-    ? "Paused"
-    : action === 0 || action === 3
-      ? prompt
-      : action === 6
-        ? "Move or tap to wake up"
-        : hints[action];
+}
+
+// Draw the dock once per coat, using the same poses as the live cat.
+function portraits() {
+  const samplePhase = { [SPIN]: 0.73, [WALK]: 0.14, [PURR]: 0.08 };
+  for (const button of [...tricks, ...byId("pets").children]) {
+    const canvas = button.querySelector("canvas");
+    const coat = Number(button.dataset.pet ?? pet);
+    let action = Number(button.dataset.act ?? SIT);
+    if (action === LIE_DOWN) action = SLEEP;
+    const tap = action >= PAW_LEFT && action <= PAW_BOTH;
+    const phase = tap ? 0.255 : (samplePhase[action] ?? 0.48);
+    const facing = tap ? 0 : -0.54;
+    const n = (canvas.width = canvas.height = 144);
+    const ptr = engine.kin_preview(
+      n,
+      coat,
+      action,
+      phase,
+      facing,
+      Math.sqrt(1 - facing * facing),
+    );
+    const data = new Uint8ClampedArray(engine.memory.buffer, ptr, n * n * 4);
+    canvas.getContext("2d").putImageData(new ImageData(data, n, n), 0, 0);
+  }
 }
 
 function draw() {
-  const facing = engine.kin_facing(),
-    look = engine.kin_look();
-  // Center the cat on the hidden pointer, except when reaching out for yarn.
-  const left =
-    engine.kin_x() +
-    (0.32 * size - (0.365 * size + ballRadius) * reach) * facing;
-  const center =
-    engine.kin_y() +
-    (0.37 + 0.085 * look - (0.27 + 0.15 * look) * reach) * size +
-    ballRadius * 0.73 * reach;
-  const cx = clamp(left, size * 0.42, width - size * 0.42);
-  const cy = clamp(center, ceiling + size * 0.29, bottom - size * 0.33);
+  const cx = clamp(engine.kin_x(), size * 0.49, width - size * 0.49);
+  const cy = clamp(engine.kin_y(), ceiling + size * 0.48, bottom - size * 0.48);
   cat.style.transform = `translate3d(${cx - size / 2}px,${cy - size / 2}px,0)`;
-  if (model) {
-    const action = engine.kin_action();
-    const pose = presenting && action !== 1 && action !== 2;
-    model.draw(
-      pet,
-      action,
-      engine.kin_phase(),
-      engine.kin_time(),
-      pose ? 0.32 : facing,
-      pose ? 0.95 : look,
-      true,
-      engine.kin_roll_sign(),
+  cat.style.width = size + "px";
+  // Supersample small cursors, bounding both the raster cost and the canvas allocation.
+  const n = Math.min(
+    512,
+    Math.ceil((size * Math.max(1.5, devicePixelRatio)) / 16) * 16,
+  );
+  const ptr = engine.kin_render(n);
+  if (!pixels || pixels.width !== n) {
+    actor.width = actor.height = n;
+    pixels = new ImageData(
+      new Uint8ClampedArray(engine.memory.buffer, ptr, n * n * 4),
+      n,
+      n,
     );
-  } else {
-    const w = fallback.width;
-    const pixels = new Uint8ClampedArray(
-      engine.memory.buffer,
-      engine.kin_render(w),
-      w * w * 4,
-    );
-    fallback.getContext("2d").putImageData(new ImageData(pixels, w, w), 0, 0);
   }
+  context.putImageData(pixels, 0, 0);
+  if (held & YARN || engine.kin_action() === STRETCH) {
+    const dir = engine.kin_facing() < 0 ? -1 : 1;
+    const pawX = cx + dir * 0.24 * size,
+      pawY = cy + size * 0.31;
+    if (!(held & YARN)) drag(pawX + dir * size * 0.19, pawY);
+    trail.setAttribute(
+      "d",
+      `M${pawX} ${pawY} Q${(pawX + ballX) / 2} ${Math.max(pawY, ballY) + 20} ${ballX} ${ballY}`,
+    );
+  } else if (trail.hasAttribute("d")) home();
   status();
 }
-
 function tick(now) {
   frame = 0;
   if (!active()) return;
@@ -185,21 +193,23 @@ function tick(now) {
   if (!dirty && delay > 16 && now - last + 1 < delay) return;
   const dt = last ? Math.min(0.12, (now - last) / 1000) : 1 / 60;
   last = now;
-  // Keep a smaller footprint in motion and show the whole pose at the trick dock.
-  const target = presenting ? portraitSize : Math.min(202, portraitSize * 0.64);
-  size += (target - size) * (1 - Math.exp(-dt * 10));
+  const target = presenting
+    ? portraitSize
+    : Math.min(scale.valueAsNumber, portraitSize);
+  size += (target - size) * (1 - Math.exp(-dt * 12));
   if (Math.abs(size - target) < 0.5) size = target;
-  cat.style.width = size + "px";
-  model?.setDetail(size > 250);
   engine.kin_tick(dt, x, y, held | impulse, Math.round(size));
   impulse = 0;
   dirty = false;
-  reach += ((held & YARN ? 1 : 0) - reach) * (1 - Math.exp(-dt * 14));
   sound();
   draw();
 }
 
 function release() {
+  if (held & YARN) {
+    home();
+    impulse &= ~YARN;
+  }
   held = 0;
   if (pointerId !== undefined && stage.hasPointerCapture(pointerId))
     stage.releasePointerCapture(pointerId);
@@ -211,6 +221,7 @@ function sync() {
   if (!active()) {
     release();
     last = impulse = 0;
+    home();
     source?.stop();
   } else if (!frame) frame = requestAnimationFrame(tick);
   stage.classList.toggle("live", active());
@@ -228,30 +239,40 @@ function play(action) {
   enableSound();
   release();
   impulse = 0;
-  center();
-  // Move the input target before requesting sleep, so recentering cannot wake it.
-  if (action === 6) engine.kin_tick(0.001, x, y, 0, size);
+  if (action === MEOW) showVolume();
   engine.kin_play(action);
   sync();
 }
 
+function showVolume() {
+  volume.hidden = false;
+  clearTimeout(volumeTimer);
+  volumeTimer = setTimeout(() => {
+    if (!volume.matches(":hover,:focus-within")) volume.hidden = true;
+  }, 2600);
+}
+function home() {
+  trail.removeAttribute("d");
+  drag(
+    width * (x > width * 0.61 ? 0.24 : 0.74),
+    ceiling + (bottom - ceiling) * (width > 620 ? 0.715 : 0.76),
+  );
+}
 function drag(px, py) {
-  px = clamp(px, 32, width - 42);
-  py = clamp(py, ceiling + 35, bottom - 38);
-  rotation += (px - ballX) * 2;
+  px = clamp(px, 26, width - 46);
+  py = clamp(py, ceiling + 27, bottom - 27);
+  rotation += (px - (ballX ?? px)) * 2;
   ballX = px;
   ballY = py;
   yarn.style.left = px + "px";
   yarn.style.top = py + "px";
   byId("ball").style.transform = "rotate(" + rotation + "deg)";
-  yarn.querySelector("span").hidden = true;
 }
 
 function point(e) {
   if (!active() || !e.isPrimary) return;
   presenting = false;
   if (e.type === "pointerdown") {
-    e.preventDefault();
     enableSound();
     pointerId = e.pointerId;
     stage.setPointerCapture(pointerId);
@@ -276,31 +297,39 @@ function point(e) {
 
 function events() {
   stage.onpointerdown = stage.onpointermove = point;
-  byId("quick").onpointerenter = () => {
-    if (active() && !held) center();
+  scale.oninput = () => {
+    presenting = false;
+    dirty = true;
+    if (paused) {
+      size = Math.min(scale.valueAsNumber, portraitSize);
+      draw();
+    }
   };
+  level.oninput = () => {
+    showVolume();
+    if (gain) gain.gain.value = level.valueAsNumber / 100;
+    if (muted && level.valueAsNumber) byId("sound").click();
+    else if (!paused && engine.kin_action() !== MEOW) play(MEOW);
+  };
+  volume.onpointerleave = volume.onfocusout = showVolume;
   stage.onpointerup =
     stage.onpointercancel =
     stage.onlostpointercapture =
       (e) => {
         if (e.pointerId === pointerId) release();
       };
-  stage.oncontextmenu = stage.onauxclick = (e) => {
-    if (active()) e.preventDefault();
-  };
   stage.addEventListener(
     "wheel",
     (e) => {
       if (!active() || e.ctrlKey || held & YARN) return;
-      e.preventDefault();
       impulse = (impulse & ~REVERSE) | WHEEL;
       if ((e.deltaY || e.deltaX) < 0) impulse |= REVERSE;
       dirty = true;
     },
-    { passive: false },
+    { passive: true },
   );
   yarn.onclick = (e) => {
-    if (e.detail === 0) play(13);
+    if (e.detail === 0) play(STRETCH);
   };
   byId("sound").onclick = () => {
     muted = !muted;
@@ -311,8 +340,9 @@ function events() {
     );
     if (muted) source?.stop();
     else {
+      if (!level.valueAsNumber) level.value = 75;
       enableSound();
-      if (!paused) play(14);
+      if (!paused) play(MEOW);
     }
   };
   byId("hold").onclick = () => {
@@ -338,7 +368,7 @@ function events() {
   };
   for (const button of byId("pets").children) {
     button.onclick = () => {
-      center();
+      release();
       pet = +button.dataset.pet;
       for (const other of byId("pets").children)
         other.setAttribute("aria-pressed", other === button);
@@ -347,6 +377,7 @@ function events() {
         pet ? "Midnight the black cat" : "Ginger the orange cat",
       );
       engine.kin_pet(pet);
+      portraits();
       source?.stop();
       draw();
     };
@@ -365,25 +396,14 @@ function events() {
   window.onblur = release;
   document.onvisibilitychange = sync;
   window.onresize = () => {
+    release();
     layout();
+    if (presenting && active()) engine.kin_tick(0.16, x, y, 0, size);
     draw();
   };
 }
 
-function useFallback() {
-  model = undefined;
-  fallback.hidden = false;
-  modelCanvas.hidden = true;
-  draw();
-}
-
 async function start() {
-  const script = document.createElement("script");
-  script.src = window.pointerkinModelURL || "./model.bundle.js";
-  const loaded = new Promise((resolve) => {
-    script.onload = script.onerror = resolve;
-  });
-  document.head.append(script);
   const data = window.pointerkinWasm
     ? Uint8Array.from(atob(window.pointerkinWasm), (char) => char.charCodeAt(0))
     : await (await fetch("./kin.wasm")).arrayBuffer();
@@ -392,16 +412,10 @@ async function start() {
   layout();
   engine.kin_pet(pet);
   engine.kin_tick(0.01, x, y, 0, size);
-  engine.kin_play(3);
-  await loaded;
-  if (window.Pointerkin3D) {
-    try {
-      model = window.Pointerkin3D.createModel(modelCanvas);
-      modelCanvas.addEventListener("webglcontextlost", useFallback);
-    } catch {
-      useFallback();
-    }
-  } else useFallback();
+  engine.kin_play(SIT);
+  portraits();
+  engine.kin_tick(0.16, x, y, 0, size);
+  engine.kin_tick(0.16, x, y, 0, size);
   if (!window.AudioContext) unavailable();
   events();
   draw();

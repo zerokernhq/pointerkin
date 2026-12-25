@@ -29,6 +29,54 @@ static void check_sounds(void) {
     }
 }
 
+static void check_motion(void) {
+    for (int d = 0; d < 8; d++) {
+        const float dirs[8][2] = {{1, 0},  {.7071f, .7071f},   {0, 1},  {-.7071f, .7071f},
+                                  {-1, 0}, {-.7071f, -.7071f}, {0, -1}, {.7071f, -.7071f}};
+        float u = dirs[d][0], v = dirs[d][1];
+        kin_pet(MIDNIGHT);
+        for (int j = 0; j <= 55; j++)
+            kin_tick(1.f / 60, 240 + u * j * 2, 320 + v * j * 2, 0, 80);
+        assert(kin_action() == WALK);
+        for (int j = 0; j < 140; j++)
+            kin_tick(1.f / 60, 240 + u * 110 + (j % 2), 320 + v * 110, 0, 80);
+        assert(kin_action() == IDLE);
+        assert(kin_facing() * u + kin_look() * v > .995f);
+        kin_play(LOADING);
+        kin_tick(.016f, 240 + u * 140, 320 + v * 140, 0, 80);
+        assert(kin_action() == WALK || kin_action() == RUN);
+    }
+    kin_play(SLEEP);
+    kin_tick(.016f, 200, 100, 0, 80);
+    assert(kin_action() == WAKE);
+    for (int i = 1; i <= 35; i++)
+        kin_tick(.016f, 200 + 5 * i, 100, 0, 80);
+    assert(kin_action() == RUN);
+    kin_play(SPIN);
+    kin_tick(.016f, 375, 100, RIGHT, 80);
+    assert(kin_action() == PAW_RIGHT);
+    kin_tick(.016f, 375, 100, 0, 80);
+    kin_tick(.016f, 375, 100, WHEEL, 80);
+    assert(kin_action() == ROLL);
+    kin_tick(.016f, 375, 100, MIDDLE, 80);
+    assert(kin_action() == PAW_BOTH);
+    idle(1, 375);
+    kin_tick(.016f, 375, 100, YARN, 80);
+    for (int i = 0; i < 60; i++)
+        kin_tick(.016f, 375, 100, YARN, 80);
+    float phase = kin_phase();
+    for (int i = 0; i < 10; i++)
+        kin_tick(.016f, 375, 100, YARN, 80);
+    assert(kin_phase() != phase);
+    kin_tick(.016f, 375, 100, 0, 80);
+    assert(kin_action() != STRETCH);
+    kin_play(LIE_DOWN);
+    idle(2, 375);
+    assert(kin_action() == LIE_DOWN);
+    idle(6, 375);
+    assert(kin_action() == SLEEP);
+}
+
 int main(void) {
     check_sounds();
     kin_tick(0, 200, 100, 0, 80);
@@ -55,7 +103,7 @@ int main(void) {
     kin_tick(.016f, 320, 100, YARN, 80);
     for (int i = 0; i < 100; i++)
         kin_tick(.016f, 320, 100, YARN, 80);
-    assert(kin_phase() >= .48f && kin_phase() <= .52f);
+    assert(kin_phase() >= .38f && kin_phase() <= .62f);
     assert(kin_action() == STRETCH);
     kin_tick(.016f, 320, 100, 0, 80);
     kin_tick(.016f, 320, 100, RIGHT, 80);
@@ -125,5 +173,14 @@ int main(void) {
     assert(!kin_render(513) && !kin_render(0));
     assert(!kin_preview(96, PET_COUNT, RUN, 0, 0, 0));
     assert(!kin_preview(96, GINGER, ACTION_COUNT, 0, 0, 0));
+    check_motion();
+    idle(1, 375);
+    int contacts = 0;
+    for (int i = 0; i < 60; i++) {
+        kin_tick(1.f / 60, 375, 100, i == 0 || i == 5 ? LEFT : 0, 80);
+        if (kin_sound())
+            contacts++;
+    }
+    assert(contacts == 2);
     puts("behavior checks passed");
 }

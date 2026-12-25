@@ -49,6 +49,7 @@ const unsigned char *kin_sound(void);
 const unsigned char *synthesize(int action, int pet);
 int kin_delay(void);
 float kin_duration(int action);
+int kin_frames(int action);
 unsigned *kin_render(int size);
 unsigned *kin_preview(int size, int pet, int action, float phase, float facing, float look);
 

@@ -27,7 +27,7 @@ static const int sizes[] = {48, 72, 108};
 static int scale = 1;
 static NOTIFYICONDATAW tray;
 static UINT restart;
-static BOOL paused, modern_tray, sound;
+static BOOL paused, modern_tray, sound, volume_held;
 static unsigned char *playing;
 static int pet = MIDNIGHT, pending;
 static HDC canvas;
@@ -129,6 +129,12 @@ static void stop(HWND window) {
     ShowWindow(window, SW_HIDE);
 }
 
+// Read only the three volume controls. Let Windows handle the key normally.
+static BOOL volume_pressed(void) {
+    return GetAsyncKeyState(VK_VOLUME_UP) < 0 || GetAsyncKeyState(VK_VOLUME_DOWN) < 0 ||
+           GetAsyncKeyState(VK_VOLUME_MUTE) < 0;
+}
+
 static int buttons(void) {
     int mask = pending;
     pending = 0;
@@ -160,6 +166,10 @@ static BOOL render(HWND window, POINT mouse, float dt) {
         frame_ticks = frequency.QuadPart * ((hz + 89) / 90) / hz;
     }
     int side = clamp(MulDiv(sizes[scale], GetDpiForWindow(window), 96), 48, MAX_SIDE);
+    BOOL volume = volume_pressed();
+    if (volume && !volume_held)
+        kin_play(MEOW);
+    volume_held = volume;
     kin_tick(dt, mouse.x, mouse.y, buttons(), side);
     if (sound)
         play_sound();
@@ -206,6 +216,7 @@ static void tick(HWND window) {
 
 static void start(HWND window) {
     paused = FALSE;
+    volume_held = volume_pressed();
     track_mouse(window);
     QueryPerformanceCounter(&previous);
     tick(window);

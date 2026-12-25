@@ -13,9 +13,9 @@ int main(void) {
         for (int action = 0; action < ACTION_COUNT; action++) {
             int changed = 0;
             for (int dir = 0; dir < 8; dir++) {
-                for (int step = 0; step < 6; step++) {
-                    unsigned *p = kin_preview(size, pet, action, step / 6.f, directions[dir][0],
-                                              directions[dir][1]);
+                for (int step = 0; step < kin_frames(action); step++) {
+                    unsigned *p = kin_preview(size, pet, action, (float)step / kin_frames(action),
+                                              directions[dir][0], directions[dir][1]);
                     assert(p);
                     if (!step)
                         memcpy(saved, p, sizeof saved);
@@ -61,7 +61,7 @@ int main(void) {
     // A sitting transition should ease into the pose rather than jump at the timer boundary.
     kin_pet(MIDNIGHT);
     kin_tick(.016f, 150, 140, 0, size);
-    for (int i = 0; i < 210; i++) {
+    for (int i = 0; i < 270; i++) {
         memcpy(saved, kin_render(size), sizeof saved);
         int before = kin_action();
         kin_tick(1.f / 60, 150, 140, 0, size);
@@ -73,7 +73,7 @@ int main(void) {
             assert(changed < 100);
             break;
         }
-        assert(i < 209);
+        assert(i < 269);
     }
     assert(kin_render(512));
     puts("render checks passed for all pets, actions and directions");

@@ -5,17 +5,14 @@ CFLAGS ?= -O2
 FLAGS = -Icore -std=c11 -Wall -Wextra -Werror -fno-math-errno $(CFLAGS)
 CORE = core/kin.c core/art.c core/sound.c
 ENGINE = $(CORE) core/kin.h
-EXPORTS = kin_sound kin_roll_sign kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_phase kin_time kin_facing kin_look kin_duration kin_render kin_preview
+EXPORTS = kin_sound kin_roll_sign kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_phase kin_time kin_facing kin_look kin_frames kin_duration kin_render kin_preview
 
 .PHONY: all linux windows macos web test serve
 all: linux web
 linux: build/pointerkin
 windows: build/pointerkin.exe
 macos: build/Pointerkin.app/Contents/MacOS/Pointerkin
-web: web/kin.wasm web/model.bundle.js
-
-web/model.bundle.js: web/model.js package.json pnpm-lock.yaml
-	pnpm run build
+web: web/kin.wasm
 
 build:
 	mkdir -p $@
@@ -31,7 +28,7 @@ build/pointerkin.exe: $(ENGINE) desktop/windows.c | build
 build/Pointerkin.app/Contents/MacOS/Pointerkin: $(ENGINE) desktop/macos.m desktop/Info.plist | build
 	mkdir -p $(@D)
 	cp desktop/Info.plist build/Pointerkin.app/Contents/
-	$(CC) $(FLAGS) -fobjc-arc -mmacosx-version-min=11.0 -arch arm64 -arch x86_64 $(CORE) desktop/macos.m -o $@ -framework Cocoa -framework CoreGraphics
+	$(CC) $(FLAGS) -fobjc-arc -mmacosx-version-min=11.0 -arch arm64 -arch x86_64 $(CORE) desktop/macos.m -o $@ -framework Cocoa -framework CoreGraphics -framework CoreAudio
 
 web/kin.wasm: $(ENGINE)
 	$(WASM_CC) $(FLAGS) --target=wasm32 -ffreestanding -nostdlib -Oz $(CORE) \
