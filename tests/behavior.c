@@ -23,6 +23,10 @@ int main(void) {
     idle(2, 280);
     kin_tick(.016f, 280, 100, LEFT, 80);
     assert(kin_action() == PAW_LEFT);
+    float resting = kin_facing();
+    for (int i = 0; i < 6; i++)
+        kin_tick(1.f / 60, 280, 100, LEFT, 80);
+    assert(kin_facing() - resting < .02f && resting - kin_facing() < .02f);
     kin_tick(.016f, 320, 100, LEFT, 80);
     assert(kin_action() == STRETCH);
     kin_tick(.016f, 320, 100, 0, 80);
@@ -32,6 +36,9 @@ int main(void) {
     assert(kin_action() == PAW_BOTH);
     kin_tick(.016f, 320, 100, WHEEL, 80);
     assert(kin_action() == ROLL);
+    for (int i = 0; i < 32; i++)
+        kin_tick(1.f / 60, 320, 100, WHEEL, 80);
+    assert(kin_action() == ROLL && kin_phase() > .8f);
     idle(2, 320);
     for (int i = 1; i <= 60; i++)
         kin_tick(1.f / 60, 320 + 2 * i, 100, 0, 80);
@@ -40,6 +47,9 @@ int main(void) {
         kin_tick(1.f / 60, 440 + 14 * i, 100, 0, 80);
     assert(kin_action() == RUN);
     assert(kin_x() > 1050 && kin_x() < 1280);
+    float before = kin_x();
+    kin_tick(1.f / 60, 1266, 100, 0, 80);
+    assert(kin_x() > before && kin_facing() > .9f);
     idle(2, 1280);
     for (int i = 0; i < 8; i++)
         kin_tick(.06f, i % 2 ? 1280 : 1150, 100, 0, 80);

@@ -9,9 +9,9 @@ static struct {
     Transition transition;
     int started, pet, action, held, once, reversals;
     float x, y, px, py, facing, look, age, clock, rest, speed, press_x, press_y;
-    float heading_x, heading_y;
+    float heading_x, heading_y, vx, vy, bend;
     float shake_time, stroke_x, stroke_y, cooldown;
-} state;
+} state = {.pet = MIDNIGHT};
 static unsigned canvas[512 * 512];
 
 static float limit(float v, float lo, float hi) { return v >= lo ? (v > hi ? hi : v) : lo; }
@@ -20,7 +20,7 @@ static float length(float x, float y) { return __builtin_sqrtf(x * x + y * y); }
 
 static void change(int action) {
     if (action != state.action) {
-        state.transition = (Transition){state.action, state.age / durations[state.action], 0};
+        state.transition = (Transition){state.action, limit(kin_phase(), 0, 1), 0};
         int gait = action == WALK || action == RUN;
         int moving = state.action == WALK || state.action == RUN;
         state.age = gait && moving ? state.age * durations[action] / durations[state.action] : 0;
@@ -84,7 +84,7 @@ static void react(int buttons, float x, float y, float size) {
         state.press_y = y;
     }
     if (buttons & WHEEL) {
-        if (state.action != ROLL || state.age > .45f)
+        if (state.action != ROLL)
             kin_play(ROLL);
     } else if ((pressed & MIDDLE) || (pressed && (state.held & (LEFT | RIGHT)) == (LEFT | RIGHT))) {
         kin_play(PAW_BOTH);
@@ -102,11 +102,11 @@ static void react(int buttons, float x, float y, float size) {
 // Normalizing a straight blend alone would snap from left to right at zero.
 static void turn(float dt) {
     float x = state.facing, y = state.look;
-    float u = state.heading_x, v = state.heading_y;
     if (state.rest > .65f) {
-        u = .4f;
-        v = .916515f;
+        state.heading_x = state.heading_x < 0 ? -.4f : .4f;
+        state.heading_y = .916515f;
     }
+    float u = state.heading_x, v = state.heading_y;
     float dot = x * u + y * v;
     float cross = x * v - y * u;
     float angular = dt / (dt + .045f);
@@ -118,8 +118,22 @@ static void turn(float dt) {
     x += (u - x) * angular;
     y += (v - y) * angular;
     float mag = length(x, y);
+    // Curvature follows the turn with a delay. The head looks into the
+    // turn, and the tail retains its previous bearing for a few frames.
+    float rotation = (state.facing * y - state.look * x) / mag;
+    float bend = limit(rotation * .06f / dt, -1, 1);
+    state.bend += (bend - state.bend) * dt / (dt + .075f);
     state.facing = x / mag;
     state.look = y / mag;
+}
+
+// Critically damped step response. Integrating both position and velocity
+// lets a change of direction decelerate before reversing.
+static float follow(float position, float *velocity, float target, float dt, float decay) {
+    float offset = position - target;
+    float impulse = (*velocity + 32 * offset) * dt;
+    *velocity = (*velocity - 32 * impulse) * decay;
+    return target + (offset + impulse) * decay;
 }
 
 static int behavior(float size) {
@@ -149,10 +163,19 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.y = y + size * .34f;
     }
     state.transition.progress += dt / (state.action == SIT ? .32f : .12f);
+    if (state.transition.progress < 1 &&
+        (state.transition.from == WALK || state.transition.from == RUN)) {
+        state.transition.phase += dt / durations[state.transition.from];
+        if (state.transition.phase >= 1)
+            state.transition.phase -= 1;
+    }
     state.clock += dt;
     if (state.clock > 3600.f)
         state.clock -= 3600.f;
-    state.age += dt;
+    float rate = 1;
+    if (!state.once && (state.action == WALK || state.action == RUN))
+        rate = limit(.55f + state.speed / (size * (state.action == RUN ? 12 : 5)), .6f, 1.5f);
+    state.age += dt * rate;
     state.rest += dt;
     state.cooldown -= dt;
     state.shake_time -= dt;
@@ -165,31 +188,38 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.rest = 0;
         state.px = x;
         state.py = y;
-        if (distance > 0) {
-            state.heading_x = dx / distance;
-            state.heading_y = dy / distance;
-        }
         shake(dx, dy, (float)size);
     }
+    float h = 32 * dt;
+    float decay = 1 / (1 + h + .48f * h * h + .235f * h * h * h);
+    state.x = follow(state.x, &state.vx, state.px - size * .65f, dt, decay);
+    state.y = follow(state.y, &state.vy, state.py + size * .34f, dt, decay);
+    state.speed = length(state.vx, state.vy);
+    if (state.speed > size * .15f) {
+        state.heading_x = state.vx / state.speed;
+        state.heading_y = state.vy / state.speed;
+    }
     turn(dt);
-    state.speed += (distance / dt - state.speed) * dt / (dt + .06f);
     react(buttons, x, y, (float)size);
     if (state.age >= durations[state.action]) {
         state.once = 0;
-        if (state.action == LIE_DOWN && state.rest >= 11.f)
-            change(SLEEP);
+        if (state.action == LIE_DOWN || state.action == WAKE || state.action == SPIN)
+            state.age = durations[state.action];
         else
             state.age -= durations[state.action];
     }
-    if (!state.once && !(state.action == STRETCH && (buttons & LEFT)))
-        change(behavior((float)size));
-
-    // Follow at a small offset to keep the pointer hotspot clear.
-    float follow = dt / (dt + .055f);
-    state.x += (state.px - size * .65f - state.x) * follow;
-    state.y += (state.py + size * .34f - state.y) * follow;
+    if (!state.once && !(state.action == STRETCH && (buttons & LEFT))) {
+        int next = behavior((float)size);
+        if (state.action == LIE_DOWN && state.age >= durations[LIE_DOWN] && state.rest >= 11)
+            next = SLEEP;
+        change(next);
+    }
 }
 
+float kin_phase(void) { return state.age / durations[state.action]; }
+float kin_time(void) { return state.clock; }
+float kin_facing(void) { return state.facing; }
+float kin_look(void) { return state.look; }
 float kin_x(void) { return state.x; }
 float kin_y(void) { return state.y; }
 int kin_action(void) { return state.action; }
@@ -204,20 +234,21 @@ int kin_delay(void) {
 }
 
 static unsigned *render(int size, int pet, int action, float phase, float time, float facing,
-                        float look, const Transition *transition) {
+                        float look, float period, const Transition *transition) {
     if (size < 1 || size > 512 || (unsigned)pet >= PET_COUNT || (unsigned)action >= ACTION_COUNT)
         return 0;
     for (int i = 0; i < size * size; i++)
         canvas[i] = 0;
-    draw_pet(canvas, size, pet, action, phase, time, facing, look, transition);
+    draw_pet(canvas, size, pet, action, phase, time, facing, look, period, period ? 0 : state.bend,
+             transition);
     return canvas;
 }
 unsigned *kin_preview(int size, int pet, int action, float phase, float facing, float look) {
     phase = limit(phase, 0, 1);
     return render(size, pet, action, phase, phase * kin_duration(action), limit(facing, -1, 1),
-                  limit(look, -1, 1), 0);
+                  limit(look, -1, 1), kin_duration(action), 0);
 }
 unsigned *kin_render(int size) {
-    return render(size, state.pet, state.action, state.age / durations[state.action], state.clock,
-                  state.facing, state.look, state.transition.progress < 1 ? &state.transition : 0);
+    return render(size, state.pet, state.action, kin_phase(), state.clock, state.facing, state.look,
+                  0, state.transition.progress < 1 ? &state.transition : 0);
 }

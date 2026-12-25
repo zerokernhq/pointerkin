@@ -25,12 +25,28 @@ int main(void) {
                     for (int i = 0; i < size * size; i++)
                         body += (p[i] >> 24) > 128;
                     assert(body > 220 && body < size * size * 3 / 4);
-                    assert(!p[0] && !p[size * size - 1]);
+                    for (int j = 0; j < size; j++) {
+                        unsigned border =
+                            p[j] | p[size * (size - 1) + j] | p[j * size] | p[(j + 1) * size - 1];
+                        assert(!(border >> 31));
+                    }
                 }
             }
             if (!changed)
                 fprintf(stderr, "Static pose for pet %d action %d\n", pet, action);
             assert(changed);
+        }
+    }
+    // Count silhouette pixels crossing half opacity at the loop seam.
+    const int loops[] = {IDLE, WALK, RUN, SIT, SLEEP, LOADING};
+    for (int pet = 0; pet < PET_COUNT; pet++) {
+        for (unsigned i = 0; i < sizeof loops / sizeof *loops; i++) {
+            memcpy(saved, kin_preview(size, pet, loops[i], 0, .8f, .6f), sizeof saved);
+            unsigned *end = kin_preview(size, pet, loops[i], .99999f, .8f, .6f);
+            int changed = 0;
+            for (int j = 0; j < size * size; j++)
+                changed += ((saved[j] ^ end[j]) >> 31);
+            assert(changed < 15);
         }
     }
     // A sitting transition should ease into the pose rather than jump at the timer boundary.

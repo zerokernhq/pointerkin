@@ -29,12 +29,16 @@ typedef struct {
 } Transition;
 
 void draw_pet(unsigned *pixels, int size, int pet, int action, float phase, float time,
-              float facing, float look, const Transition *transition);
+              float facing, float look, float period, float bend, const Transition *transition);
 
 // One instance per process. Coordinates and size in the same units.
 void kin_pet(int pet);
 void kin_play(int action);
 void kin_tick(float dt, float x, float y, int buttons, int size);
+float kin_phase(void);
+float kin_time(void);
+float kin_facing(void);
+float kin_look(void);
 float kin_x(void);
 float kin_y(void);
 int kin_action(void);

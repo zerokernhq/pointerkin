@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 #include "kin.h"
 #include <X11/Xft/Xft.h>
 #include <X11/Xlib.h>
@@ -23,7 +23,7 @@ static int side = 72;
 static Display *d;
 static Window root, panel, pet;
 static Atom close_window;
-static int screen, selected, paused, pending, xi, randr_event;
+static int screen, selected = MIDNIGHT, paused, pending, xi, randr_event;
 static XImage *frame;
 static GC gc, overlay_gc;
 static XftDraw *labels;
@@ -339,13 +339,19 @@ int main(void) {
         if (!paused && t >= next) {
             draw((float)(t - previous));
             previous = t;
-            next = t + kin_delay() * .001;
+            // Advance from the deadline so scheduler jitter does not accumulate.
+            int delay = kin_delay();
+            double period = delay == 16 ? 1.0 / 60 : delay * .001;
+            if (t - next > period * .5)
+                next = t;
+            next += period;
         }
         if (XPending(d))
             continue;
-        double wait = (next - now()) * 1000;
-        if (poll(&fd, 1, paused ? -1 : wait > 0 ? (int)wait + 1 : 0) < 0 && errno != EINTR) {
-            perror("poll");
+        double wait = next - now();
+        struct timespec timeout = {.tv_nsec = wait > 0 ? (long)(wait * 1e9) : 0};
+        if (ppoll(&fd, 1, paused ? NULL : &timeout, NULL) < 0 && errno != EINTR) {
+            perror("ppoll");
             return 1;
         }
     }

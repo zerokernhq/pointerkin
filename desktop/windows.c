@@ -19,12 +19,14 @@ static int scale = 1;
 static NOTIFYICONDATAW tray;
 static UINT restart;
 static BOOL paused, modern_tray;
-static int pet, pending;
+static int pet = MIDNIGHT, pending;
 static HDC canvas;
 static DWORD *bits;
 static LARGE_INTEGER frequency, previous;
 static HANDLE timer;
 static int delay;
+static HMONITOR active_monitor;
+static LONGLONG frame_ticks, deadline;
 
 static HBITMAP bitmap(int side, DWORD **data) {
     BITMAPINFO info = {0};
@@ -57,7 +59,7 @@ static HICON tray_icon(void) {
     HBITMAP image = bitmap(48, &data);
     if (!image)
         return NULL;
-    convert(data, 48, kin_preview(48, GINGER, SIT, 0, 0, 0), 48);
+    convert(data, 48, kin_preview(48, MIDNIGHT, SIT, 0, 0, 0), 48);
     BYTE mask[48 * 6] = {0};
     ICONINFO info = {.fIcon = TRUE, .hbmColor = image, .hbmMask = CreateBitmap(48, 48, 1, 1, mask)};
     HICON icon = info.hbmMask ? CreateIconIndirect(&info) : NULL;
@@ -105,9 +107,20 @@ static LONG clamp(LONG x, LONG low, LONG high) { return x < low ? low : (x > hig
 
 static BOOL render(HWND window, POINT mouse, float dt) {
     HMONITOR monitor = MonitorFromPoint(mouse, MONITOR_DEFAULTTONEAREST);
-    MONITORINFO info = {.cbSize = sizeof(info)};
-    if (!GetMonitorInfoW(monitor, &info))
+    MONITORINFOEXW info = {.cbSize = sizeof(info)};
+    if (!GetMonitorInfoW(monitor, (MONITORINFO *)&info))
         return FALSE;
+    if (monitor != active_monitor) {
+        active_monitor = monitor;
+        DEVMODEW mode = {.dmSize = sizeof(mode)};
+        DWORD hz = EnumDisplaySettingsW(info.szDevice, ENUM_CURRENT_SETTINGS, &mode)
+                       ? mode.dmDisplayFrequency
+                       : 0;
+        if (hz < 40 || hz > 600)
+            hz = 60;
+        // Use an integral number of refresh periods, capped at 90 draws per second.
+        frame_ticks = frequency.QuadPart * ((hz + 89) / 90) / hz;
+    }
     int side = clamp(MulDiv(sizes[scale], GetDpiForWindow(window), 96), 48, MAX_SIDE);
     kin_tick(dt, mouse.x, mouse.y, buttons(), side);
     convert(bits, MAX_SIDE, kin_render(side), side);
@@ -139,9 +152,12 @@ static void tick(HWND window) {
         ShowWindow(window, SW_HIDE);
         delay = 250;
     }
+    LONGLONG period = delay == 16 ? frame_ticks : frequency.QuadPart * delay / 1000;
+    if (deadline > now.QuadPart || now.QuadPart - deadline > period / 2)
+        deadline = now.QuadPart;
+    deadline += period;
     QueryPerformanceCounter(&now);
-    LONGLONG spent = (now.QuadPart - previous.QuadPart) * 10000000 / frequency.QuadPart;
-    LARGE_INTEGER due = {.QuadPart = spent - delay * 10000LL};
+    LARGE_INTEGER due = {.QuadPart = (now.QuadPart - deadline) * 10000000 / frequency.QuadPart};
     if (due.QuadPart > -10000)
         due.QuadPart = -10000;
     if (!SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE))
@@ -202,6 +218,9 @@ static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
         return 0;
     }
     switch (message) {
+    case WM_DISPLAYCHANGE:
+        active_monitor = NULL;
+        break;
     case WM_INPUT: {
         if (paused)
             break;

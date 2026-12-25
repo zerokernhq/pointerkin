@@ -1,4 +1,5 @@
 #import <Cocoa/Cocoa.h>
+#include <math.h>
 #include "kin.h"
 
 static const int sizes[] = {48, 72, 108};
@@ -50,23 +51,25 @@ static NSBitmapImageRep *bitmap(int side) {
     NSTimer *timer;
     id monitor;
     NSTimeInterval previous;
-    int delay, pending;
+    int refresh, pending;
     NSInteger pet, scale;
     NSMenuItem *play;
     BOOL paused, asleep;
 }
 
 - (void)schedule:(int)milliseconds {
-    if (timer && delay == milliseconds)
+    NSTimeInterval interval = milliseconds / 1000.0;
+    if (milliseconds == 16)
+        interval = ceil(refresh / 90.0) / refresh;
+    if (timer && fabs(timer.timeInterval - interval) < 1e-6)
         return;
-    delay = milliseconds;
     [timer invalidate];
-    timer = [NSTimer scheduledTimerWithTimeInterval:delay / 1000.0
+    timer = [NSTimer scheduledTimerWithTimeInterval:interval
                                              target:self
                                            selector:@selector(tick:)
                                            userInfo:nil
                                             repeats:YES];
-    timer.tolerance = delay > 16 ? 0.004 : 0;
+    timer.tolerance = milliseconds > 16 ? 0.004 : 0;
 }
 
 - (void)tick:(NSTimer *)sender {
@@ -81,9 +84,15 @@ static NSBitmapImageRep *bitmap(int side) {
     pending = 0;
 
     NSPoint origin = NSMakePoint(round(kin_x() - side / 2), round(-kin_y() - side / 2));
+    refresh = 60;
     for (NSScreen *screen in NSScreen.screens) {
         if (!NSPointInRect(mouse, screen.frame))
             continue;
+        if (@available(macOS 12.0, *)) {
+            NSInteger hz = screen.maximumFramesPerSecond;
+            if (hz >= 40 && hz <= 600)
+                refresh = (int)hz;
+        }
         NSRect bounds = screen.visibleFrame;
         origin.x = MAX(NSMinX(bounds), MIN(origin.x, NSMaxX(bounds) - side));
         origin.y = MAX(NSMinY(bounds), MIN(origin.y, NSMaxY(bounds) - side));
@@ -115,7 +124,7 @@ static NSBitmapImageRep *bitmap(int side) {
     default:
         break;
     }
-    if (delay > 16) {
+    if (timer.timeInterval > .03) {
         [self schedule:16];
         timer.fireDate = NSDate.date;
     }
@@ -197,10 +206,11 @@ static NSBitmapImageRep *bitmap(int side) {
 }
 
 - (void)setupMenu {
+    pet = MIDNIGHT;
     status = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     NSBitmapImageRep *icon = bitmap(36);
     if (icon.bitmapData) {
-        memcpy(icon.bitmapData, kin_preview(36, GINGER, SIT, 0, 0, 0), 36 * 36 * 4);
+        memcpy(icon.bitmapData, kin_preview(36, MIDNIGHT, SIT, 0, 0, 0), 36 * 36 * 4);
         NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(18, 18)];
         [image addRepresentation:icon];
         status.button.image = image;
