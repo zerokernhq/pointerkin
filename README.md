@@ -66,7 +66,7 @@ The desktop app runs offline without telemetry or pointer history.
 
 ## Credits
 
-Inspired by [Cat Cursor](https://cat-cursor-xi.vercel.app/) from [@bitan_builds](https://x.com/bitan_builds) and [Dotkin](https://github.com/Abinanthan-CG/dotkin) from [Abinanthan-CG](https://github.com/Abinanthan-CG). The animations use Pointerkin’s own renderer and artwork.
+Thanks to [Bitan (@bitan_builds)](https://x.com/bitan_builds), creator of [Cat Cursor](https://www.catcursor.space/), for inspiring Pointerkin. The animations use Pointerkin’s own renderer and artwork.
 
 <details>
 <summary>Artwork and font licenses</summary>
