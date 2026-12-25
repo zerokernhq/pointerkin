@@ -8,6 +8,7 @@ static const float durations[ACTION_COUNT] = {
 static struct {
     int started, pet, action, held, once, reversals;
     float x, y, px, py, facing, look, age, clock, rest, speed, press_x, press_y;
+    float heading_x, heading_y;
     float shake_time, stroke_x, stroke_y, cooldown;
 } state;
 static unsigned canvas[512 * 512];
@@ -18,8 +19,10 @@ static float length(float x, float y) { return __builtin_sqrtf(x * x + y * y); }
 
 static void change(int action) {
     if (action != state.action) {
+        int gait = action == WALK || action == RUN;
+        int moving = state.action == WALK || state.action == RUN;
+        state.age = gait && moving ? state.age * durations[action] / durations[state.action] : 0;
         state.action = action;
-        state.age = 0;
     }
 }
 
@@ -92,6 +95,30 @@ static void react(int buttons, float x, float y, float size) {
     }
 }
 
+// Turn along the shorter arc, including a half turn on an exact reversal.
+// Normalizing a straight blend alone would snap from left to right at zero.
+static void turn(float dt) {
+    float x = state.facing, y = state.look;
+    float u = state.heading_x, v = state.heading_y;
+    if (state.rest > .65f) {
+        u = .4f;
+        v = .916515f;
+    }
+    float dot = x * u + y * v;
+    float cross = x * v - y * u;
+    float angular = dt / (dt + .045f);
+    if (dot < 0) {
+        float side = cross < 0 ? -1.f : 1.f;
+        u = -side * y;
+        v = side * x;
+    }
+    x += (u - x) * angular;
+    y += (v - y) * angular;
+    float mag = length(x, y);
+    state.facing = x / mag;
+    state.look = y / mag;
+}
+
 static int behavior(float size) {
     if (state.rest >= 11 + durations[LIE_DOWN])
         return SLEEP;
@@ -114,11 +141,13 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.started = 1;
         state.px = x;
         state.py = y;
-        state.facing = 1;
+        state.facing = state.heading_x = 1;
         state.x = x - size * .65f;
         state.y = y + size * .34f;
     }
     state.clock += dt;
+    if (state.clock > 3600.f)
+        state.clock -= 3600.f;
     state.age += dt;
     state.rest += dt;
     state.cooldown -= dt;
@@ -133,12 +162,12 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.px = x;
         state.py = y;
         if (distance > 0) {
-            float blend = dt / (dt + .045f);
-            state.facing += (dx / distance - state.facing) * blend;
-            state.look += (dy / distance - state.look) * blend;
+            state.heading_x = dx / distance;
+            state.heading_y = dy / distance;
         }
         shake(dx, dy, (float)size);
     }
+    turn(dt);
     state.speed += (distance / dt - state.speed) * dt / (dt + .06f);
     react(buttons, x, y, (float)size);
     if (state.age >= durations[state.action]) {
@@ -158,7 +187,7 @@ float kin_x(void) { return state.x; }
 float kin_y(void) { return state.y; }
 int kin_action(void) { return state.action; }
 int kin_delay(void) {
-    if (state.once || state.rest < .5f)
+    if (state.once || state.rest < 1.f)
         return 16;
     if (state.action == SLEEP)
         return 100;
