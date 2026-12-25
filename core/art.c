@@ -800,8 +800,10 @@ static unsigned rgba(unsigned rgb) {
 static void silhouette(Canvas *c, Outline *o) {
     float field[512];
     unsigned coat[512];
-    float rim = 2.65f * o->scale;
-    unsigned edge = rgba(c->pet == SNOW || c->pet == SEAL ? c->ink : EDGE);
+    int dark_rim = c->pet == SNOW || c->pet == SEAL;
+    // Keep the white edge visible at the smallest cursor size.
+    float rim = dark_rim ? 2.65f * o->scale : maxf(.85f, 1.4f * o->scale);
+    unsigned edge = rgba(dark_rim ? c->ink : EDGE);
     for (int y = 0; y < c->size; y++) {
         int left = c->size, right = -1;
         for (int i = 0; i < o->count; i++) {
