@@ -13,6 +13,9 @@ drag=$(timeout 5 xdotool search --sync --onlyvisible --name '^Drag target$' | he
 panel=$(timeout 5 xdotool search --sync --onlyvisible --name '^Pointerkin$' | head -1)
 pet=$(timeout 5 xdotool search --sync --onlyvisible --name '^Pointerkin companion$' | head -1)
 test -n "$panel" && test -n "$pet"
+# The window manager receives an ARGB icon with a transparent top corner.
+xprop -id "$panel" -notype -f _NET_WM_ICON 32c _NET_WM_ICON |
+    grep -q '^_NET_WM_ICON = 48, 48, 0,'
 check_pet() {
     tries=0
     until xprop -id "$panel" WM_ICON_NAME | grep -Fq "$1"; do

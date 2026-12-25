@@ -18,9 +18,13 @@ web: web/kin.wasm
 build:
 	mkdir -p $@
 
-build/pointerkin: $(ENGINE) desktop/linux.c | build
-	$(CC) $(FLAGS) $(CORE) desktop/linux.c -o $@ \
-		$$(pkg-config --cflags --libs x11 xext xi xft xrandr fontconfig) -lm -pthread -ldl -s
+# The X11 icon contains width, height and ARGB pixels as big-endian cardinals.
+build/icon.inc: desktop/pointerkin.argb | build
+	od -An -v --endian=big -tu4 $< | awk '{for (i=1; i<=NF; i++) printf "%s,", $$i; print ""}' > $@
+
+build/pointerkin: $(ENGINE) desktop/linux.c build/icon.inc | build
+	$(CC) $(FLAGS) -Ibuild $(CORE) desktop/linux.c -o $@ \
+		$$(pkg-config --cflags --libs x11 xext xi xft xrandr xfixes fontconfig) -lm -pthread -ldl -s
 
 build/icon.o: desktop/windows.rc desktop/pointerkin.ico | build
 	$(WINDRES) $< -O coff -o $@

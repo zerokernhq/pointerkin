@@ -51,7 +51,7 @@ static NSBitmapImageRep *bitmap(int side) {
 }
 @end
 
-@interface Companion : NSObject <NSApplicationDelegate>
+@interface Companion : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @end
 
 @implementation Companion {
@@ -66,8 +66,36 @@ static NSBitmapImageRep *bitmap(int side) {
     AudioDeviceID output;
     AudioObjectPropertyListenerBlock routeListener, volumeListener;
     NSSound *playing;
-    NSMenuItem *sound;
-    BOOL paused, asleep;
+    NSMenuItem *sound, *pointer;
+    BOOL paused, asleep, pointerHidden, menuOpen;
+}
+
+// Quartz counts hides, so only balance requests that actually succeeded.
+- (void)hidePointer:(BOOL)hide {
+    if (hide == pointerHidden)
+        return;
+    CGError result = hide ? CGDisplayHideCursor(kCGNullDirectDisplay)
+                          : CGDisplayShowCursor(kCGNullDirectDisplay);
+    if (result == kCGErrorSuccess)
+        pointerHidden = hide;
+    else if (hide)
+        pointer.state = NSControlStateValueOn;
+}
+
+- (void)menuWillOpen:(NSMenu *)menu {
+    (void)menu;
+    menuOpen = YES;
+    [self hidePointer:NO];
+}
+
+- (void)menuDidClose:(NSMenu *)menu {
+    (void)menu;
+    menuOpen = NO;
+}
+
+- (void)togglePointer:(NSMenuItem *)item {
+    item.state =
+        item.state == NSControlStateValueOn ? NSControlStateValueOff : NSControlStateValueOn;
 }
 
 - (void)schedule:(int)milliseconds {
@@ -118,7 +146,8 @@ static NSBitmapImageRep *bitmap(int side) {
             if (hz >= 40 && hz <= 600)
                 refresh = (int)hz;
         }
-        NSRect bounds = screen.visibleFrame;
+        NSRect bounds =
+            pointer.state == NSControlStateValueOff ? screen.frame : screen.visibleFrame;
         origin.x = MAX(NSMinX(bounds), MIN(origin.x, NSMaxX(bounds) - side));
         origin.y = MAX(NSMinY(bounds), MIN(origin.y, NSMaxY(bounds) - side));
         break;
@@ -126,6 +155,7 @@ static NSBitmapImageRep *bitmap(int side) {
     if (!NSEqualPoints(origin, panel.frame.origin))
         [panel setFrameOrigin:origin];
     panel.contentView.needsDisplay = YES;
+    [self hidePointer:panel.visible && !menuOpen && pointer.state == NSControlStateValueOff];
     [self schedule:kin_delay()];
 }
 
@@ -192,6 +222,7 @@ static NSBitmapImageRep *bitmap(int side) {
 }
 
 - (void)stop {
+    [self hidePointer:NO];
     [self trackOutput:kAudioObjectUnknown];
     if (routeListener)
         AudioObjectRemovePropertyListenerBlock(kAudioObjectSystemObject, &defaultOutput,
@@ -318,6 +349,7 @@ static NSBitmapImageRep *bitmap(int side) {
         @"Chai (seal point)", @"Fern (red fox)"
     ];
     NSMenu *menu = [self choices:names action:@selector(choose:) selected:pet];
+    menu.delegate = self;
     menu.autoenablesItems = NO;
     [menu addItem:NSMenuItem.separatorItem];
 
@@ -331,6 +363,10 @@ static NSBitmapImageRep *bitmap(int side) {
                         selected:scale];
     sound = [menu addItemWithTitle:@"Sound" action:@selector(toggleSound:) keyEquivalent:@""];
     sound.target = self;
+    pointer = [menu addItemWithTitle:@"Show pointer"
+                              action:@selector(togglePointer:)
+                       keyEquivalent:@""];
+    pointer.target = self;
     [menu addItemWithTitle:@"Pause" action:@selector(toggle:) keyEquivalent:@""].target = self;
     [menu addItemWithTitle:@"Quit Pointerkin" action:@selector(terminate:) keyEquivalent:@"q"]
         .target = NSApp;

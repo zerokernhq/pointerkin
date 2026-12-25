@@ -11,6 +11,7 @@ enum {
     PAUSE = 205,
     QUIT,
     SOUND,
+    SHOW_POINTER,
     PLAY = 300,
     SCALE = 400,
     MAX_SIDE = 256
@@ -30,6 +31,10 @@ static int scale = 1;
 static NOTIFYICONDATAW tray;
 static UINT restart;
 static BOOL paused, modern_tray, sound, volume_held;
+static BOOL pointer_hidden, show_pointer;
+static HMODULE magnification;
+static BOOL(WINAPI *set_cursor_visible)(BOOL);
+static BOOL(WINAPI *end_magnification)(void);
 static unsigned char *playing;
 static int pet = MIDNIGHT, pending;
 static HDC canvas;
@@ -39,6 +44,31 @@ static HANDLE timer;
 static int delay;
 static HMONITOR active_monitor;
 static LONGLONG frame_ticks, deadline;
+
+// ShowCursor only affects our input queue. Use the system visibility API
+// without replacing cursor files or changing the user's pointer scheme.
+static void init_pointer(void) {
+    // Wine exports these functions as stubs that abort when called.
+    if (GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version"))
+        return;
+    magnification = LoadLibraryExW(L"Magnification.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!magnification)
+        return;
+    BOOL(WINAPI * init)(void) = (void *)GetProcAddress(magnification, "MagInitialize");
+    end_magnification = (void *)GetProcAddress(magnification, "MagUninitialize");
+    set_cursor_visible = (void *)GetProcAddress(magnification, "MagShowSystemCursor");
+    if (!init || !end_magnification || !set_cursor_visible || !init())
+        set_cursor_visible = NULL;
+}
+
+static void hide_pointer(BOOL hide) {
+    if (!set_cursor_visible || hide == pointer_hidden)
+        return;
+    if (set_cursor_visible(!hide))
+        pointer_hidden = hide;
+    else if (hide)
+        show_pointer = TRUE;
+}
 
 static HBITMAP bitmap(int side, DWORD **data) {
     BITMAPINFO info = {0};
@@ -108,6 +138,7 @@ static void play_sound(void) {
 }
 
 static void stop(HWND window) {
+    hide_pointer(FALSE);
     stop_sound();
     paused = TRUE;
     track_mouse(NULL);
@@ -165,7 +196,7 @@ static BOOL render(HWND window, POINT mouse, float dt) {
     if (sound)
         play_sound();
     convert(bits, MAX_SIDE, kin_render(side), side);
-    RECT r = info.rcWork;
+    RECT r = set_cursor_visible && !show_pointer ? info.rcMonitor : info.rcWork;
     POINT pos = {clamp((LONG)kin_x() - side / 2, r.left, r.right - side),
                  clamp((LONG)kin_y() - side / 2, r.top, r.bottom - side)};
     POINT origin = {0};
@@ -188,8 +219,10 @@ static void tick(HWND window) {
 
     POINT mouse;
     if (GetCursorPos(&mouse) && render(window, mouse, dt)) {
+        hide_pointer(!show_pointer);
         delay = kin_delay();
     } else {
+        hide_pointer(FALSE);
         ShowWindow(window, SW_HIDE);
         delay = 250;
     }
@@ -241,8 +274,14 @@ static void show_menu(HWND window) {
             DestroyMenu(size);
     }
     AppendMenuW(menu, MF_STRING | (sound ? MF_CHECKED : 0), SOUND, L"Sound");
+    AppendMenuW(menu,
+                MF_STRING | (show_pointer || !set_cursor_visible ? MF_CHECKED : 0) |
+                    (set_cursor_visible ? 0 : MF_GRAYED),
+                SHOW_POINTER, L"Show pointer");
     AppendMenuW(menu, MF_STRING, PAUSE, paused ? L"Resume" : L"Pause");
     AppendMenuW(menu, MF_STRING, QUIT, L"Quit Pointerkin");
+    // The overlay stops following the mouse during the blocking menu loop.
+    hide_pointer(FALSE);
     SetForegroundWindow(window);
     int selected =
         TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, point.x, point.y, 0, window, NULL);
@@ -261,6 +300,10 @@ static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
         return 0;
     }
     switch (message) {
+    case WM_ENDSESSION:
+        if (wp)
+            hide_pointer(FALSE);
+        break;
     case WM_DISPLAYCHANGE:
         active_monitor = NULL;
         break;
@@ -317,6 +360,10 @@ static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
             if (!sound)
                 stop_sound();
         }
+        if (id == SHOW_POINTER && set_cursor_visible) {
+            show_pointer = !show_pointer;
+            hide_pointer(!paused && !show_pointer && IsWindowVisible(w));
+        }
         if (id == PAUSE) {
             if (paused)
                 start(w);
@@ -331,6 +378,7 @@ static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_DESTROY:
+        hide_pointer(FALSE);
         PostQuitMessage(0);
         return 0;
     }
@@ -369,8 +417,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE old, LPSTR args, int show) {
         return 0;
     }
     int status = 1;
-    WNDCLASSW klass = {
-        .hInstance = instance, .lpfnWndProc = procedure, .lpszClassName = L"Pointerkin"};
+    WNDCLASSW klass = {.hInstance = instance,
+                       .lpfnWndProc = procedure,
+                       .lpszClassName = L"Pointerkin",
+                       .hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1))};
     DWORD style =
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED;
     HWND window = NULL;
@@ -395,6 +445,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE old, LPSTR args, int show) {
                              .szTip = L"Pointerkin"};
     if (window && canvas && image && timer && tray.hIcon && QueryPerformanceFrequency(&frequency) &&
         SelectObject(canvas, image) && add_icon()) {
+        init_pointer();
         status = run(window);
         stop(window);
         Shell_NotifyIconW(NIM_DELETE, &tray);
@@ -403,6 +454,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE old, LPSTR args, int show) {
         DestroyIcon(tray.hIcon);
     if (window && IsWindow(window))
         DestroyWindow(window);
+    if (set_cursor_visible) {
+        hide_pointer(FALSE);
+        end_magnification();
+    }
+    if (magnification)
+        FreeLibrary(magnification);
     if (timer)
         CloseHandle(timer);
     if (canvas)

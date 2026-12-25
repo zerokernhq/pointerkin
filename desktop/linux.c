@@ -1,10 +1,12 @@
 #define _GNU_SOURCE
 #include "kin.h"
 #include <X11/XF86keysym.h>
+#include <X11/Xatom.h>
 #include <X11/Xft/Xft.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/extensions/XInput2.h>
+#include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/extensions/shape.h>
 #include <X11/keysym.h>
@@ -20,7 +22,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { MAX_SIDE = 108, WIDTH = 390, HEIGHT = 338, PET_STEP = 360 / PET_COUNT, ICON = PET_STEP - 6 };
+enum { MAX_SIDE = 108, WIDTH = 390, HEIGHT = 382, PET_STEP = 360 / PET_COUNT, ICON = PET_STEP - 6 };
 static const char *names[PET_COUNT] = {"Maple", "Ink", "Pearl", "Mist", "Chai", "Fern"};
 static const char *coats[PET_COUNT] = {"orange tabby", "black",      "white",
                                        "blue grey",    "seal point", "red fox"};
@@ -39,6 +41,18 @@ static XftFont *font, *heading;
 static XRRMonitorInfo *monitors;
 static int count;
 static int composited;
+static int can_hide, pointer_hidden, show_pointer;
+
+static void hide_pointer(int hide) {
+    if (!can_hide || hide == pointer_hidden)
+        return;
+    if (hide)
+        XFixesHideCursor(d, root);
+    else
+        XFixesShowCursor(d, root);
+    pointer_hidden = hide;
+}
+
 static double now(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -192,6 +206,19 @@ static void name_icon(void) {
     XSetIconName(d, panel, title);
 }
 
+static void panel_icon(void) {
+    static const uint32_t pixels[] = {
+#include "icon.inc"
+    };
+    // Xlib expects a native long per 32-bit property value even on LP64.
+    enum { length = sizeof pixels / sizeof pixels[0] };
+    unsigned long values[length];
+    for (int i = 0; i < length; i++)
+        values[i] = pixels[i];
+    XChangeProperty(d, panel, XInternAtom(d, "_NET_WM_ICON", False), XA_CARDINAL, 32,
+                    PropModeReplace, (unsigned char *)values, length);
+}
+
 static void controls(void) {
     const unsigned ink = 0x25213b, paper = 0xfff9ec;
     box(0, 0, WIDTH, HEIGHT, paper);
@@ -226,6 +253,12 @@ static void controls(void) {
     box(243, 274, 130, 44, 0xeee5d7);
     centered(16, 217, 301, paused ? "Resume  [Space]" : "Pause  [Space]", paper);
     centered(243, 130, 301, "Quit  [Q]", ink);
+    box(16, 328, 357, 35, show_pointer ? 0xffdb85 : 0xeee5d7);
+    centered(16, 357, 351,
+             !can_hide      ? "System pointer always visible"
+             : show_pointer ? "Hide pointer  [P]"
+                            : "Show pointer  [P]",
+             ink);
 }
 
 static void monitors_changed(void) {
@@ -246,8 +279,11 @@ static void draw(float dt) {
     Window ignored;
     int x, y, tmp;
     unsigned mask;
-    if (!XQueryPointer(d, root, &ignored, &ignored, &x, &y, &tmp, &tmp, &mask))
+    if (!XQueryPointer(d, root, &ignored, &ignored, &x, &y, &tmp, &tmp, &mask)) {
+        hide_pointer(0);
+        XFlush(d);
         return;
+    }
     if (mask & Button1Mask)
         pending |= LEFT;
     if (mask & Button2Mask)
@@ -305,6 +341,7 @@ static void draw(float dt) {
         XFreePixmap(d, bits);
     }
     XPutImage(d, pet, overlay_gc, frame, 0, 0, 0, 0, side, side);
+    hide_pointer(!show_pointer);
     XFlush(d);
 }
 
@@ -383,6 +420,8 @@ static int input(XEvent e, double *next) {
             key = XK_space;
         if (y >= 274 && y < 318 && x >= 243 && x < 373)
             key = XK_q;
+        if (y >= 328 && y < 363 && x >= 16 && x < 373)
+            key = XK_p;
     }
     // Only react to media keys delivered to our focused window. Desktop shortcuts keep priority.
     if (key == XF86XK_AudioRaiseVolume || key == XF86XK_AudioLowerVolume ||
@@ -395,7 +434,9 @@ static int input(XEvent e, double *next) {
     }
     if (key == XK_q)
         return 0;
-    if (key == XK_m) {
+    if (key == XK_p && can_hide) {
+        show_pointer = !show_pointer;
+    } else if (key == XK_m) {
         sound = !sound && start_sound();
         if (!sound) {
             cue(NULL);
@@ -407,6 +448,7 @@ static int input(XEvent e, double *next) {
         listen(!paused);
         pending = 0;
         if (paused) {
+            hide_pointer(0);
             cue(NULL);
             XUnmapWindow(d, pet);
         } else
@@ -456,6 +498,7 @@ int main(void) {
         XRRSelectInput(d, root, RRScreenChangeNotifyMask);
     else
         randr_event = 0;
+    can_hide = XFixesQueryExtension(d, &a, &b) && XFixesQueryVersion(d, &a, &b) && a >= 4;
     if (XQueryExtension(d, "XInputExtension", &xi, &a, &b)) {
         // XI 2.1 delivers wheel events during another application's drag.
         a = 2;
@@ -473,6 +516,7 @@ int main(void) {
     gc = XCreateGC(d, panel, 0, NULL);
     labels = XftDrawCreate(d, panel, DefaultVisual(d, screen), DefaultColormap(d, screen));
     XStoreName(d, panel, "Pointerkin");
+    panel_icon();
     name_icon();
     XClassHint hint = {"pointerkin", "Pointerkin"};
     XSetClassHint(d, panel, &hint);
@@ -490,6 +534,7 @@ int main(void) {
     listen(1);
     double previous = now(), next = 0, next_layout = 0;
     struct pollfd fd = {ConnectionNumber(d), POLLIN, 0};
+    int result = 0;
     for (;;) {
         while (XPending(d)) {
             XEvent e;
@@ -519,10 +564,12 @@ int main(void) {
         struct timespec timeout = {.tv_nsec = wait > 0 ? (long)(wait * 1e9) : 0};
         if (ppoll(&fd, 1, paused ? NULL : &timeout, NULL) < 0 && errno != EINTR) {
             perror("ppoll");
-            return 1;
+            result = 1;
+            break;
         }
     }
 done:
+    hide_pointer(0);
     cue(NULL);
     if (monitors)
         XRRFreeMonitors(monitors);
@@ -534,5 +581,5 @@ done:
     XftFontClose(d, heading);
     XCloseDisplay(d);
     FcFini();
-    return 0;
+    return result;
 }

@@ -8,7 +8,9 @@
   <a href="#choose-your-build">Downloads</a> · <a href="#gestures">Gestures</a> · <a href="#performance">Performance</a> · <a href="#build-and-test">Build and test</a> · <a href="LICENSE">MIT</a>
 </p>
 
-Your companion follows the pointer, swats at clicks and curls up when you stop moving. The desktop overlay lets clicks and drags reach the app underneath. Your normal pointer stays visible for precise work.
+Your companion follows the pointer, swats at clicks and curls up when you stop moving. The desktop overlay lets clicks and drags reach the app underneath. The companion hides the system pointer by default where supported. Pause or quit to bring it back.
+
+For precise work, turn on **Show pointer** in the Windows tray or Mac menu bar, or press **P** in the Linux control window. The setting lasts until you quit. The arrow can remain visible on macOS when another app has focus, on older X11 servers and under Wine.
 
 Fern has a four-beat walk and a bounding gallop. Watch the white tip of the brush follow each turn.
 
@@ -41,7 +43,7 @@ chmod u+x pointerkin-linux-x64
 ./pointerkin-linux-x64
 ```
 
-Requires X11, Xext, Xi, Xrandr, Xft and a system sans-serif font. Native Wayland tracking is unsupported. Optional audio uses `libpulse-simple.so.0` with PulseAudio or a compatible PipeWire server.
+Requires X11, Xext, Xi, Xrandr, Xft, Xfixes and a system sans-serif font. Hiding the arrow requires XFixes 4 or later. Native Wayland tracking is unsupported. Optional audio uses `libpulse-simple.so.0` with PulseAudio or a compatible PipeWire server.
 
 Click a portrait or press **1** Maple, **2** Ink, **3** Pearl, **4** Mist, **5** Chai or **6** Fern in the control window. Use **F1 to F6** for actions, **F7 to F9** for size, **M** for sound, **Space** to pause and **Q** to quit. Minimize the controls to keep the companion on screen.
 
@@ -63,7 +65,7 @@ The preview has no Developer ID signature or Apple notarization. For an unverifi
 
 ## Gestures
 
-Select a portrait to switch companions. In the playground, select any example to replay it. The pet replaces the pointer only inside the active play area.
+Select a portrait to switch companions. In the browser, select any example to replay it. The playground hides the pointer only inside the active play area.
 
 | Mouse                  | Touch in the full screen playground | Reaction                        |
 | ---------------------- | ----------------------------------- | ------------------------------- |
@@ -87,13 +89,13 @@ One Linux X11 preview run per companion on Ubuntu 24.04 x64 with Xvfb, a 72 px o
 
 | Measurement                      |      Ink |     Fern |
 | -------------------------------- | -------: | -------: |
-| Median resident memory in motion | 6.37 MiB | 6.44 MiB |
-| CPU asleep                       |    0.33% |    0.50% |
-| CPU in motion                    |    2.58% |    2.75% |
-| Median response                  |  8.98 ms |  7.93 ms |
-| 95th percentile response         | 15.56 ms | 15.67 ms |
+| Median resident memory in motion | 6.44 MiB | 6.47 MiB |
+| CPU asleep                       |    0.33% |    0.42% |
+| CPU in motion                    |    3.25% |    3.25% |
+| Median response                  |  8.35 ms |  9.25 ms |
+| 95th percentile response         | 15.42 ms | 16.26 ms |
 | Window updates in 12 seconds     |      720 |      720 |
-| Longest gap between updates      | 19.41 ms | 19.49 ms |
+| Longest gap between updates      | 19.63 ms | 17.56 ms |
 
 Response measures the time from a simulated pointer move to the first overlay window movement across 20 trials per companion. Display latency and compositor work are outside this measurement. Results vary by hardware and platform.
 
@@ -133,7 +135,7 @@ The native builds use a C11 compiler and system libraries. The browser module us
 
 ```sh
 # Ubuntu 24.04
-sudo apt-get install build-essential pkg-config libx11-dev libxext-dev libxi-dev libxrandr-dev libxft-dev clang-18 lld-18 gcc-mingw-w64-x86-64 xvfb xauth x11-utils xdotool fonts-dejavu-core python3
+sudo apt-get install build-essential pkg-config libx11-dev libxext-dev libxi-dev libxrandr-dev libxft-dev libxfixes-dev clang-18 lld-18 gcc-mingw-w64-x86-64 xvfb xauth x11-utils xdotool fonts-dejavu-core python3
 make test linux windows web
 xvfb-run -a timeout 15 tests/x11.sh
 python3 tests/downloads.py

@@ -11,7 +11,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-mingw-w64-x86-64 clang-18 lld-18 libxft-dev libxext-dev libxi-dev libxrandr-dev xvfb xdotool xauth x11-utils
+          sudo apt-get install -y gcc-mingw-w64-x86-64 clang-18 lld-18 libxft-dev libxext-dev libxi-dev libxrandr-dev libxfixes-dev xvfb xdotool xauth x11-utils
       - run: make test
       - run: python3 tools/package.py
       - run: xvfb-run -a timeout 15 tests/x11.sh build/downloads/pointerkin-linux-x64
@@ -38,6 +38,15 @@ jobs:
           $file = 'pointerkin-windows-x64.exe'
           $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
           if ((Get-Content SHA256SUMS) -notcontains "$hash  $file") { throw 'Checksum mismatch' }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $file).Path)
+          $bitmap = $icon.ToBitmap()
+          try {
+            if ($bitmap.GetPixel(0, 0).A -ne 0) { throw 'Opaque icon background' }
+          } finally {
+            $bitmap.Dispose()
+            $icon.Dispose()
+          }
           $app = Start-Process ".\$file" -PassThru
           try {
             for ($i = 0; $i -lt 100 -and !$app.HasExited; $i++) {
