@@ -12,7 +12,7 @@ static const struct {
                          [ROLL] = {24, .64f}};
 static struct {
     Transition transition;
-    int started, pet, action, held, once, reversals, reverse, dragging, queued;
+    int started, pet, action, held, once, reversals, reverse, queued;
     enum { PENDING, READY, EXPIRED } cue;
     float x, y, px, py, facing, look, age, clock, rest, speed, press_x, press_y;
     float heading_x, heading_y, vx, vy, bend, scale, pace;
@@ -62,7 +62,7 @@ void kin_pet(int pet) {
     if ((unsigned)pet >= PET_COUNT)
         return;
     state.pet = pet;
-    state.queued = state.reversals = state.dragging = 0;
+    state.queued = state.reversals = 0;
     state.stroke_x = state.stroke_y = state.shake_time = 0;
     state.once = 0;
     state.rest = 0;
@@ -72,7 +72,7 @@ void kin_pet(int pet) {
 
 // Count deliberate reversals, ignoring tiny corrections within a stroke.
 static void shake(float dx, float dy, float size) {
-    if (state.cooldown > 0 || state.held || state.dragging || length(dx, dy) < 1)
+    if (state.cooldown > 0 || state.held || length(dx, dy) < 1)
         return;
     // Bound the time between turns, not just between motion samples.
     const float window = .23f;
@@ -102,24 +102,11 @@ static void react(int buttons, float x, float y, float size) {
     int held = buttons & (LEFT | RIGHT | MIDDLE);
     int pressed = held & ~state.held;
     state.held = held;
-    state.dragging = (buttons & YARN) != 0;
     if (pressed) {
         state.press_x = x;
         state.press_y = y;
     }
-    if (state.dragging) {
-        state.once = state.queued = 0;
-        if (state.speed > size * 2.5f) {
-            change(RUN);
-        } else {
-            if (state.action != STRETCH) {
-                change(STRETCH);
-                state.age = clips[STRETCH].seconds * .24f;
-            }
-            if (kin_phase() > .62f)
-                state.age -= clips[STRETCH].seconds * .24f;
-        }
-    } else if (buttons & WHEEL) {
+    if (buttons & WHEEL) {
         if (state.action != ROLL || state.age >= clips[ROLL].seconds) {
             kin_play(ROLL);
             state.reverse = buttons & REVERSE;
@@ -130,6 +117,7 @@ static void react(int buttons, float x, float y, float size) {
         kin_play(PAW_LEFT);
     else if (pressed & RIGHT)
         kin_play(PAW_RIGHT);
+    // A short wobble should finish the tap. A drag resumes movement.
     else if (held && state.action >= PAW_LEFT && state.action <= PAW_BOTH &&
              length(x - state.press_x, y - state.press_y) > size * .2f)
         state.once = 0;
@@ -259,8 +247,7 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.rest = 0;
         state.px = x;
         state.py = y;
-        if (!(buttons & YARN))
-            shake(dx, dy, (float)size);
+        shake(dx, dy, (float)size);
     }
     float h = 32 * dt;
     float decay = 1 / (1 + h + .48f * h * h + .235f * h * h * h);
@@ -290,7 +277,7 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         else
             state.age -= clips[state.action].seconds;
     }
-    if (!state.once && !state.dragging) {
+    if (!state.once) {
         int next = behavior((float)size);
         if (state.action == LIE_DOWN && state.age >= clips[LIE_DOWN].seconds && state.rest >= 8)
             next = SLEEP;

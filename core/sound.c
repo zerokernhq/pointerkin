@@ -55,7 +55,13 @@ const unsigned char *synthesize(int action, int pet) {
         low += .064f * (noise - low);
         air += .38f * (noise - air);
         float sample;
-        if (action == MEOW) {
+        if (action == MEOW && pet == FOX) {
+            // Two short rising yips with a gap instead of the sustained vowel.
+            float v = u < .49f ? u : u - .49f;
+            phase += (535 + 430 * fade(v * 9) - 345 * fade((v - .14f) * 5) + 54 * low) / RATE;
+            sample = (.42f * sine(phase) + .14f * sine(2 * phase) + .15f * air) * fade(v * 32) *
+                     fade((.35f - v) * 5);
+        } else if (action == MEOW) {
             // Voice opens from a nasal hum into a brighter vowel and slides down.
             float open = fade((u - .13f) * 5) * fade((.93f - u) * 2.6f);
             float hz = 410 + 275 * fade(4 * u) - 358 * fade(1.56f * (u - .29f)) + 9 * sine(t * 17) +

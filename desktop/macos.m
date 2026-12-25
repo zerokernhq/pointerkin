@@ -263,7 +263,7 @@ static NSBitmapImageRep *bitmap(int side) {
     if (!timer)
         return;
     // Menu tracking can suspend the timer. Consume that movement before the new trick
-    // so the first frame doesn't cancel Meow or Load.
+    // so the first frame doesn't cancel Call or Load.
     NSPoint mouse = NSEvent.mouseLocation;
     kin_tick(0, mouse.x, -mouse.y, 0, sizes[scale]);
     previous = NSProcessInfo.processInfo.systemUptime;
@@ -313,13 +313,16 @@ static NSBitmapImageRep *bitmap(int side) {
     }
     status.button.toolTip = @"Pointerkin";
     status.button.accessibilityLabel = @"Pointerkin";
-    NSArray *names = @[ @"Ginger (orange)", @"Midnight (black)", @"Snow (white)" ];
+    NSArray *names = @[
+        @"Maple (orange tabby)", @"Ink (black)", @"Pearl (white)", @"Mist (blue grey)",
+        @"Chai (seal point)", @"Fern (red fox)"
+    ];
     NSMenu *menu = [self choices:names action:@selector(choose:) selected:pet];
     menu.autoenablesItems = NO;
     [menu addItem:NSMenuItem.separatorItem];
 
     play = [menu addItemWithTitle:@"Play" action:NULL keyEquivalent:@""];
-    play.submenu = [self choices:@[ @"Meow", @"Spin", @"Load", @"Roll", @"Purr", @"Stretch" ]
+    play.submenu = [self choices:@[ @"Call", @"Spin", @"Load", @"Roll", @"Hearts", @"Stretch" ]
                           action:@selector(performTrick:)
                         selected:-1];
     NSMenuItem *size = [menu addItemWithTitle:@"Size" action:NULL keyEquivalent:@""];

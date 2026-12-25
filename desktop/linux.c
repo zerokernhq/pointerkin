@@ -20,11 +20,13 @@
 #include <string.h>
 #include <time.h>
 
-enum { MAX_SIDE = 108, WIDTH = 390, HEIGHT = 338, ICON = 64, CAT_STEP = 360 / PET_COUNT };
-static const char *names[PET_COUNT] = {"Ginger (orange)", "Midnight (black)", "Snow (white)"};
+enum { MAX_SIDE = 108, WIDTH = 390, HEIGHT = 338, PET_STEP = 360 / PET_COUNT, ICON = PET_STEP - 6 };
+static const char *names[PET_COUNT] = {"Maple", "Ink", "Pearl", "Mist", "Chai", "Fern"};
+static const char *coats[PET_COUNT] = {"orange tabby", "black",      "white",
+                                       "blue grey",    "seal point", "red fox"};
 static const int sizes[] = {48, 72, 108};
 static const int actions[] = {MEOW, SPIN, LOADING, ROLL, PURR, STRETCH};
-static const char *verbs[] = {"Meow", "Spin", "Load", "Roll", "Purr", "Stretch"};
+static const char *verbs[] = {"Call", "Spin", "Load", "Roll", "Hearts", "Stretch"};
 static int side = 72;
 static Display *d;
 static Window root, panel, pet;
@@ -82,7 +84,7 @@ static void *playback(void *unused) {
         queued = NULL;
         pthread_mutex_unlock(&lock);
 
-        void *stream = pulse.open(NULL, "Pointerkin", PA_STREAM_PLAYBACK, NULL, "Cat", &format,
+        void *stream = pulse.open(NULL, "Pointerkin", PA_STREAM_PLAYBACK, NULL, "Pet", &format,
                                   NULL, &buffer, NULL);
         if (stream) {
             unsigned char *at = clip;
@@ -186,7 +188,7 @@ static void centered(int x, int width, int y, const char *s, unsigned color) {
 
 static void name_icon(void) {
     char title[64];
-    snprintf(title, sizeof title, "Pointerkin - %s", names[selected]);
+    snprintf(title, sizeof title, "Pointerkin - %s (%s)", names[selected], coats[selected]);
     XSetIconName(d, panel, title);
 }
 
@@ -194,12 +196,12 @@ static void controls(void) {
     const unsigned ink = 0x25213b, paper = 0xfff9ec;
     box(0, 0, WIDTH, HEIGHT, paper);
     text(18, 33, "Pointerkin", heading, ink);
-    text(18, 57, "Choose a cat with 1, 2 or 3", font, ink);
+    text(18, 57, "Choose a pet with keys 1 to 6", font, ink);
     box(245, 16, 127, 35, sound ? 0xffdb85 : 0xeee5d7);
     centered(245, 127, 39, sound ? "Sound on  [M]" : "Sound off  [M]", ink);
     XImage *im = image(DefaultVisual(d, screen), DefaultDepth(d, screen), ICON);
     for (int i = 0; i < PET_COUNT; i++) {
-        int x = 16 + CAT_STEP * i, width = CAT_STEP - 4;
+        int x = 16 + PET_STEP * i, width = PET_STEP - 4;
         unsigned bg = i == selected ? 0xffdb85 : 0xeee5d7;
         box(x, 73, width, 93, bg);
         if (i == selected)
@@ -207,7 +209,7 @@ static void controls(void) {
         unsigned *p = kin_preview(ICON, i, IDLE, .25f, .3f, 1);
         for (int j = 0; j < ICON * ICON; j++)
             XPutPixel(im, j % ICON, j / ICON, rgb(p[j], bg));
-        XPutImage(d, panel, gc, im, 0, 0, x + (width - ICON) / 2, 75, ICON, ICON);
+        XPutImage(d, panel, gc, im, 0, 0, x + (width - ICON) / 2, 80, ICON, ICON);
         centered(x, width, 154, names[i], ink);
     }
     XDestroyImage(im);
@@ -373,8 +375,8 @@ static int input(XEvent e, double *next) {
             key = XK_F7 + (x - 16) / 120;
         if (y >= 222 && y < 255 && x >= 16 && x < 372)
             key = XK_F1 + (x - 16) / 60;
-        if (y >= 73 && y < 166 && x >= 16 && x < 372 && (x - 16) % CAT_STEP < CAT_STEP - 4)
-            key = XK_1 + (x - 16) / CAT_STEP;
+        if (y >= 73 && y < 166 && x >= 16 && x < 372 && (x - 16) % PET_STEP < PET_STEP - 4)
+            key = XK_1 + (x - 16) / PET_STEP;
         if (y >= 16 && y < 51 && x >= 245 && x < 372)
             key = XK_m;
         if (y >= 274 && y < 318 && x >= 16 && x < 233)

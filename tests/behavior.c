@@ -8,24 +8,29 @@ static void idle(int seconds, float x) {
         kin_tick(1.f / 60, x, 100, 0, 80);
 }
 
-static void check_sounds(void) {
+static void check_sounds(int pet) {
     const int actions[] = {PAW_LEFT, PAW_RIGHT, PAW_BOTH, SPIN, PURR, STRETCH, MEOW, ROLL};
-    assert(!synthesize(IDLE, MIDNIGHT));
+    assert(!synthesize(IDLE, pet));
     for (unsigned i = 0; i < sizeof actions / sizeof *actions; i++) {
-        const unsigned char *wave = synthesize(actions[i], GINGER);
+        const unsigned char *wave = synthesize(actions[i], pet);
         assert(wave && !memcmp(wave, "RIFF", 4) && !memcmp(wave + 8, "WAVE", 4));
         assert(wave[22] == 1 && wave[34] == 16 && (wave[24] + 256 * wave[25]) == 22050);
         int bytes = wave[40] + (wave[41] << 8) + (wave[42] << 16);
         assert(bytes > 0 && bytes <= 22050 * 5 && !(bytes & 1));
-        int peak = 0;
+        int peak = 0, gap = 0;
         for (int j = 44; j < 44 + bytes; j += 2) {
             int sample = wave[j] + (wave[j + 1] << 8);
             if (sample > 32767)
                 sample = 65536 - sample;
+            if (j - 44 >= bytes * 4 / 10 && j - 44 < bytes * 45 / 100 && sample > gap)
+                gap = sample;
             if (sample > peak)
                 peak = sample;
         }
         assert(peak > 500 && peak < 30000);
+        // The fox call has a silent interval between two yips.
+        if (actions[i] == MEOW)
+            assert(pet == FOX ? gap == 0 : gap > 500);
     }
 }
 
@@ -81,15 +86,15 @@ static void check_motion(void) {
     kin_tick(.016f, 375, 100, MIDDLE, 80);
     assert(kin_action() == PAW_BOTH);
     idle(1, 375);
-    kin_tick(.016f, 375, 100, YARN, 80);
-    for (int i = 0; i < 60; i++)
-        kin_tick(.016f, 375, 100, YARN, 80);
+    kin_play(STRETCH);
+    idle(1, 375);
     float phase = kin_phase();
-    for (int i = 0; i < 10; i++)
-        kin_tick(.016f, 375, 100, YARN, 80);
-    assert(kin_phase() != phase);
-    kin_tick(.016f, 375, 100, 0, 80);
-    assert(kin_action() != STRETCH);
+    idle(1, 375);
+    assert(kin_action() == STRETCH && kin_phase() > phase);
+    kin_play(STRETCH);
+    assert(kin_phase() == 0);
+    idle(3, 375);
+    assert(kin_action() == IDLE);
     kin_play(LIE_DOWN);
     idle(2, 375);
     assert(kin_action() == LIE_DOWN);
@@ -98,7 +103,9 @@ static void check_motion(void) {
 }
 
 int main(void) {
-    check_sounds();
+    check_sounds(MIDNIGHT);
+    check_sounds(GINGER);
+    check_sounds(FOX);
     kin_tick(0, 200, 100, 0, 80);
     idle(2, 200);
     assert(kin_action() == IDLE);
@@ -120,12 +127,10 @@ int main(void) {
     assert(kin_facing() - resting < .02f && resting - kin_facing() < .02f);
     kin_tick(.016f, 320, 100, LEFT, 80);
     assert(kin_action() == WALK || kin_action() == RUN);
-    kin_tick(.016f, 320, 100, YARN, 80);
-    for (int i = 0; i < 100; i++)
-        kin_tick(.016f, 320, 100, YARN, 80);
-    assert(kin_phase() >= .38f && kin_phase() <= .62f);
-    assert(kin_action() == STRETCH);
     kin_tick(.016f, 320, 100, 0, 80);
+    kin_play(STRETCH);
+    idle(1, 320);
+    assert(kin_action() == STRETCH);
     kin_tick(.016f, 320, 100, RIGHT, 80);
     assert(kin_action() == PAW_RIGHT);
     kin_tick(.016f, 320, 100, MIDDLE, 80);

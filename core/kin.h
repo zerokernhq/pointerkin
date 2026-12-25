@@ -1,7 +1,7 @@
 #ifndef POINTERKIN_H
 #define POINTERKIN_H
 
-enum Pet { GINGER, MIDNIGHT, SNOW, PET_COUNT };
+enum Pet { GINGER, MIDNIGHT, SNOW, BLUE, SEAL, FOX, PET_COUNT };
 enum Action {
     IDLE,
     WALK,
@@ -21,7 +21,7 @@ enum Action {
     ROLL,
     ACTION_COUNT
 };
-enum Input { LEFT = 1, RIGHT = 2, MIDDLE = 4, WHEEL = 8, REVERSE = 16, YARN = 32 };
+enum Input { LEFT = 1, RIGHT = 2, MIDDLE = 4, WHEEL = 8, REVERSE = 16 };
 
 typedef struct {
     int from;

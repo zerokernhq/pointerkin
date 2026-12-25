@@ -15,13 +15,15 @@ enum {
     SCALE = 400,
     MAX_SIDE = 256
 };
-static const WCHAR *names[PET_COUNT] = {L"Ginger (orange)", L"Midnight (black)", L"Snow (white)"};
+static const WCHAR *names[PET_COUNT] = {L"Maple (orange tabby)", L"Ink (black)",
+                                        L"Pearl (white)",        L"Mist (blue grey)",
+                                        L"Chai (seal point)",    L"Fern (red fox)"};
 
 static const struct {
     const WCHAR *label;
     int action;
-} tricks[] = {{L"Meow", MEOW}, {L"Spin", SPIN}, {L"Load", LOADING},
-              {L"Roll", ROLL}, {L"Purr", PURR}, {L"Stretch", STRETCH}};
+} tricks[] = {{L"Call", MEOW}, {L"Spin", SPIN},   {L"Load", LOADING},
+              {L"Roll", ROLL}, {L"Hearts", PURR}, {L"Stretch", STRETCH}};
 
 static const int sizes[] = {48, 72, 108};
 static int scale = 1;

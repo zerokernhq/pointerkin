@@ -9,7 +9,7 @@ trap 'kill "$pid" 2>/dev/null || :' EXIT
 panel=$(timeout 5 xdotool search --sync --onlyvisible --name '^Pointerkin$' | head -1)
 pet=$(timeout 5 xdotool search --sync --onlyvisible --name '^Pointerkin companion$' | head -1)
 test -n "$panel" && test -n "$pet"
-check_cat() {
+check_pet() {
     tries=0
     until xprop -id "$panel" WM_ICON_NAME | grep -Fq "$1"; do
         tries=$((tries + 1))
@@ -21,7 +21,7 @@ check_cat() {
     done
 }
 xdotool windowfocus "$panel"
-check_cat 'Midnight (black)'
+check_pet 'Ink (black)'
 xdotool mousemove 1 1
 sleep .4
 xdotool getwindowgeometry "$pet" | grep 'Position: 0,0 '
@@ -43,19 +43,26 @@ if xdotool search --onlyvisible --name '^Pointerkin companion$'; then exit 1; fi
 xdotool key --window "$panel" XF86AudioRaiseVolume
 xdotool mousemove 650 450 click 2 click 3 click 4
 if xdotool search --onlyvisible --name '^Pointerkin companion$'; then exit 1; fi
-xdotool key --window "$panel" 3
-check_cat 'Snow (white)'
-xdotool key --window "$panel" 1 space
+set -- 'Maple (orange tabby)' 'Ink (black)' 'Pearl (white)' 'Mist (blue grey)' 'Chai (seal point)' 'Fern (red fox)'
+key=1
+for name in "$@"; do
+    xdotool key --window "$panel" "$key"
+    check_pet "$name"
+    key=$((key + 1))
+done
+xdotool key --window "$panel" space
 sleep .3
-check_cat 'Ginger (orange)'
 xdotool search --onlyvisible --name '^Pointerkin companion$' >/dev/null
 xdotool key --window "$panel" F9
 sleep .1
 xdotool getwindowgeometry "$pet" | grep 108x108
-xdotool mousemove --window "$panel" 280 122 click 1
-check_cat 'Snow (white)'
-xdotool mousemove --window "$panel" 190 122 click 1
-check_cat 'Midnight (black)'
+# Click the center of each preview tile, including the last one at the right edge.
+x=44
+for name in "$@"; do
+    xdotool mousemove --window "$panel" "$x" 122 click 1
+    check_pet "$name"
+    x=$((x + 60))
+done
 xdotool mousemove 700 360 click 2 click 3 click 4
 sleep .75
 xdotool click 5

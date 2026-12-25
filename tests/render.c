@@ -32,7 +32,12 @@ static void check_muzzle(int pet) {
     for (int y = 40; y < 44; y++) {
         for (int x = 25; x < 47; x++) {
             unsigned red = p[y * size + x] & 255;
-            if (pet == MIDNIGHT ? red > 100 : red < 130) {
+            // The fox has cream cheek patches instead of whiskers.
+            if (pet == FOX && (x <= 28 || x >= 43)) {
+                unsigned green = (p[y * size + x] >> 8) & 255;
+                left += x <= 28 && green > 185;
+                right += x >= 43 && green > 185;
+            } else if (pet == MIDNIGHT ? red > 100 : red < 130) {
                 left += x <= 28;
                 middle += x >= 33 && x <= 38;
                 right += x >= 43;
@@ -59,13 +64,26 @@ static void check_sitting_shape(int pet) {
     assert(shoulders > 20 && haunches >= shoulders + 4);
 }
 
+// The fox's white brush must be visible beyond the rump in profile.
+static void check_brush(void) {
+    unsigned *p = kin_preview(100, FOX, SIT, .3f, 1, 0);
+    int cream = 0;
+    for (int y = 62; y < 85; y++)
+        for (int x = 3; x < 25; x++) {
+            unsigned pixel = p[y * 100 + x];
+            cream += (pixel >> 24) == 255 && (pixel & 0xffffff) == 0xd6f1ff;
+        }
+    assert(cream >= 12);
+}
+
 int main(void) {
+    check_brush();
     for (int pet = 0; pet < PET_COUNT; pet++) {
         check_sitting_shape(pet);
         check_muzzle(pet);
     }
-    check_pupils(GINGER);
-    check_pupils(SNOW);
+    for (int pet = 0; pet < PET_COUNT; pet++)
+        check_pupils(pet);
     for (int pet = 0; pet < PET_COUNT; pet++) {
         for (int action = 0; action < ACTION_COUNT; action++) {
             int changed = 0;
