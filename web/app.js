@@ -35,6 +35,7 @@ let pet = 1,
   paused = reduced.matches,
   muted = false;
 let width, height, ceiling, bottom, size, x, y, pointerId;
+let originX, originY;
 let portraitSize,
   presenting = true;
 let held = 0,
@@ -106,8 +107,10 @@ function layout() {
   );
   if (presenting) {
     size = portraitSize;
-    x = width / 2 - size * 0.217;
-    y = (ceiling + bottom) / 2 + size * 0.505;
+    // Until the first pointer input, reflow moves the stage around the
+    // resting cat. Feeding layout shifts into the gait would turn or wake it.
+    originX = x = width / 2 - size * 0.217;
+    originY = y = (ceiling + bottom) / 2 + size * 0.505;
   }
   home();
   dirty = true;
@@ -154,8 +157,12 @@ function portraits() {
 }
 
 function draw() {
-  const cx = clamp(engine.kin_x(), size * 0.49, width - size * 0.49);
-  const cy = clamp(engine.kin_y(), ceiling + size * 0.48, bottom - size * 0.48);
+  const cx = clamp(originX + engine.kin_x(), size * 0.49, width - size * 0.49);
+  const cy = clamp(
+    originY + engine.kin_y(),
+    ceiling + size * 0.48,
+    bottom - size * 0.48,
+  );
   cat.style.transform = `translate3d(${cx - size / 2}px,${cy - size / 2}px,0)`;
   cat.style.width = size + "px";
   // Supersample small cursors, bounding both the raster cost and the canvas allocation.
@@ -198,7 +205,13 @@ function tick(now) {
     : Math.min(scale.valueAsNumber, portraitSize);
   size += (target - size) * (1 - Math.exp(-dt * 12));
   if (Math.abs(size - target) < 0.5) size = target;
-  engine.kin_tick(dt, x, y, held | impulse, Math.round(size));
+  engine.kin_tick(
+    dt,
+    x - originX,
+    y - originY,
+    held | impulse,
+    Math.round(size),
+  );
   impulse = 0;
   dirty = false;
   sound();
@@ -377,6 +390,7 @@ function events() {
         pet ? "Midnight the black cat" : "Ginger the orange cat",
       );
       engine.kin_pet(pet);
+      if (presenting) engine.kin_play(SIT);
       portraits();
       source?.stop();
       draw();
@@ -398,7 +412,6 @@ function events() {
   window.onresize = () => {
     release();
     layout();
-    if (presenting && active()) engine.kin_tick(0.16, x, y, 0, size);
     draw();
   };
 }
@@ -411,11 +424,11 @@ async function start() {
   engine = instance.exports;
   layout();
   engine.kin_pet(pet);
-  engine.kin_tick(0.01, x, y, 0, size);
+  engine.kin_tick(0.01, 0, 0, 0, size);
   engine.kin_play(SIT);
   portraits();
-  engine.kin_tick(0.16, x, y, 0, size);
-  engine.kin_tick(0.16, x, y, 0, size);
+  engine.kin_tick(0.16, 0, 0, 0, size);
+  engine.kin_tick(0.16, 0, 0, 0, size);
   if (!window.AudioContext) unavailable();
   events();
   draw();
