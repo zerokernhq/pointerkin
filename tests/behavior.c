@@ -50,6 +50,19 @@ int main(void) {
     float before = kin_x();
     kin_tick(1.f / 60, 1266, 100, 0, 80);
     assert(kin_x() > before && kin_facing() > .9f);
+    // Reverse without slipping into a walk between the two running strides.
+    for (int i = 2; i <= 24; i++) {
+        kin_tick(1.f / 60, 1280 - 14 * i, 100, 0, 80);
+        assert(kin_action() == RUN);
+    }
+    assert(kin_facing() < -.98f);
+    idle(1, 944);
+    assert(kin_x() > 944 && kin_y() < 100);
+    for (int i = 1; i <= 30; i++)
+        kin_tick(1.f / 60, 944, 100 - i * 3, 0, 80);
+    assert(kin_x() > 938 && kin_x() < 950);
+    assert(kin_look() < -.98f);
+    kin_tick(.016f, 1280, 100, 0, 80);
     idle(2, 1280);
     for (int i = 0; i < 8; i++)
         kin_tick(.06f, i % 2 ? 1280 : 1150, 100, 0, 80);

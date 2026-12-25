@@ -222,8 +222,8 @@ function makeTail(body, shape, fur, tip, dog) {
       const sweep = dog ? 19 * sin(t * 2.38) : 18 * sin(t * 2.15);
       path[i].set(
         side + rest * 19 * t,
-        hipY + 2 + (1 - rest) * rise - rest * 5 * t - run * 7 * t,
-        hipZ - 5 - sweep + rest * 22 * t * t,
+        hipY + 2 + (1 - rest) * rise - rest * 5 * t - run * (dog ? 7 : 20) * t,
+        hipZ - 5 - sweep + rest * 22 * t * t - run * (dog ? 0 : 12) * t * t,
       );
     }
     for (let i = 0; i <= rings; i++) {
@@ -463,8 +463,16 @@ function mammal(body, shape, pet, shadow, mix) {
       walk * sin(2 * step) + run * sin(step) + 0.2 * sin(clock),
     );
     const hop = bob * 1.35 + mix("hop", run * (2 + 2 * sin(step)));
+    const p = step / TAU;
+    const tap = action >= PAW_LEFT && action <= PAW_BOTH;
+    const windup = tap ? ease(p / 0.23) * (1 - ease((p - 0.24) / 0.17)) : 0;
+    const impact = tap
+      ? ease((p - 0.29) / 0.14) * (1 - ease((p - 0.45) / 0.34))
+      : 0;
+    const shift = mix("shift", windup * 3 - impact * 7);
     const hip = 19 + hop - sit * 7 - rest * 7 + reach * 3;
-    const chest = 20 + hop + sin(clock) * 0.56 + sit * 3 - rest * 8 - reach * 8;
+    const chest =
+      20 + shift + hop + sin(clock) * 0.56 + sit * 3 - rest * 8 - reach * 8;
     const hipZ = -10 + sit * 5,
       chestZ = 10 - sit * 5;
     const height = chest + 14 - rest * 5 - reach * 4 + 2 * call;
@@ -474,10 +482,9 @@ function mammal(body, shape, pet, shadow, mix) {
     tail(hip, hipZ, clock * (pet === 3 ? 3 : 1), rest, running);
     for (let i = 0; i < 4; i++) {
       const front = i >= 2;
-      const lift =
-        front && (action === PAW_BOTH || action === PAW_LEFT + i - 2)
-          ? pulse
-          : 0;
+      const strikes =
+        front &&
+        (action === PAW_BOTH || action === (i === 3 ? PAW_LEFT : PAW_RIGHT));
       legs[i](
         front ? chest : hip,
         front ? chestZ : hipZ,
@@ -486,8 +493,8 @@ function mammal(body, shape, pet, shadow, mix) {
         run,
         sit,
         rest,
-        reach,
-        lift,
+        reach + (strikes ? impact : 0),
+        strikes ? windup : 0,
         action === ROLL,
       );
     }

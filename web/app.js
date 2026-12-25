@@ -326,8 +326,8 @@ function petSize() {
 }
 
 function center() {
-  x = stage.clientWidth / 2 + petSize() * 0.65;
-  y = stage.clientHeight / 2 - petSize() * 0.34;
+  x = stage.clientWidth / 2 + petSize() * 0.32;
+  y = stage.clientHeight / 2 + petSize() * 0.37;
 }
 
 function pointer(event) {

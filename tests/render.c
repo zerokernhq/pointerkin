@@ -49,6 +49,15 @@ int main(void) {
             assert(changed < 15);
         }
     }
+    // A tap should stay facing the pointer, including in a rear view.
+    for (int i = 0; i <= 24; i++) {
+        unsigned *p = kin_preview(size, MIDNIGHT, PAW_LEFT, i / 24.f, 0, -1);
+        for (int j = 0; j < size * size; j++) {
+            // A flash of amber eyes means the head flipped to face the viewer.
+            unsigned red = p[j] & 255, green = (p[j] >> 8) & 255, blue = (p[j] >> 16) & 255;
+            assert(!(red > 220 && green > 160 && blue < 120));
+        }
+    }
     // A sitting transition should ease into the pose rather than jump at the timer boundary.
     kin_pet(MIDNIGHT);
     kin_tick(.016f, 150, 140, 0, size);

@@ -1,15 +1,15 @@
 #include "kin.h"
 
 static const float durations[ACTION_COUNT] = {
-    [IDLE] = 3.8f,     [WALK] = .68f,      [RUN] = .42f,     [SIT] = 3.4f,
-    [LOADING] = 1.5f,  [LIE_DOWN] = .9f,   [SLEEP] = 3.2f,   [WAKE] = .56f,
-    [PAW_LEFT] = .36f, [PAW_RIGHT] = .36f, [PAW_BOTH] = .5f, [SPIN] = 1.25f,
-    [PURR] = 1.4f,     [STRETCH] = 1.2f,   [MEOW] = .85f,    [ROLL] = .65f};
+    [IDLE] = 3.8f,     [WALK] = .68f,      [RUN] = .42f,      [SIT] = 3.4f,
+    [LOADING] = 1.5f,  [LIE_DOWN] = .9f,   [SLEEP] = 3.2f,    [WAKE] = .56f,
+    [PAW_LEFT] = .42f, [PAW_RIGHT] = .42f, [PAW_BOTH] = .52f, [SPIN] = 1.25f,
+    [PURR] = 1.4f,     [STRETCH] = 1.2f,   [MEOW] = .85f,     [ROLL] = .65f};
 static struct {
     Transition transition;
     int started, pet, action, held, once, reversals;
     float x, y, px, py, facing, look, age, clock, rest, speed, press_x, press_y;
-    float heading_x, heading_y, vx, vy, bend;
+    float heading_x, heading_y, vx, vy, bend, scale, pace;
     float shake_time, stroke_x, stroke_y, cooldown;
 } state = {.pet = MIDNIGHT};
 static unsigned canvas[512 * 512];
@@ -102,14 +102,14 @@ static void react(int buttons, float x, float y, float size) {
 // Normalizing a straight blend alone would snap from left to right at zero.
 static void turn(float dt) {
     float x = state.facing, y = state.look;
-    if (state.rest > .65f) {
+    if (state.rest > 1.3f) {
         state.heading_x = state.heading_x < 0 ? -.4f : .4f;
         state.heading_y = .916515f;
     }
     float u = state.heading_x, v = state.heading_y;
     float dot = x * u + y * v;
     float cross = x * v - y * u;
-    float angular = dt / (dt + .045f);
+    float angular = dt / (dt + (state.rest > 1.3f ? .18f : .052f));
     if (dot < 0) {
         float side = cross < 0 ? -1.f : 1.f;
         u = -side * y;
@@ -143,7 +143,7 @@ static int behavior(float size) {
         return LIE_DOWN;
     if (state.rest >= 3)
         return SIT;
-    if (state.speed > size * (state.action == RUN ? 3.8f : 5.2f))
+    if (state.pace > size * (state.action == RUN ? 2.0f : 2.85f))
         return RUN;
     if (state.speed > size * .15f)
         return WALK;
@@ -159,10 +159,13 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.px = x;
         state.py = y;
         state.facing = state.heading_x = 1;
-        state.x = x - size * .65f;
-        state.y = y + size * .34f;
+        state.x = x;
+        state.y = y;
     }
-    state.transition.progress += dt / (state.action == SIT ? .32f : .12f);
+    state.scale = size;
+    int tapping = state.action >= PAW_LEFT && state.action <= PAW_BOTH;
+    float fade = state.action == SIT ? .32f : tapping ? .065f : .14f;
+    state.transition.progress += dt / fade;
     if (state.transition.progress < 1 &&
         (state.transition.from == WALK || state.transition.from == RUN)) {
         state.transition.phase += dt / durations[state.transition.from];
@@ -174,7 +177,8 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
         state.clock -= 3600.f;
     float rate = 1;
     if (!state.once && (state.action == WALK || state.action == RUN))
-        rate = limit(.55f + state.speed / (size * (state.action == RUN ? 12 : 5)), .6f, 1.5f);
+        rate = state.action == WALK ? limit(state.speed * .68f / (size * .36f), .58f, 1.42f)
+                                    : limit(.78f + state.pace / (size * 16), .9f, 1.42f);
     state.age += dt * rate;
     state.rest += dt;
     state.cooldown -= dt;
@@ -192,9 +196,12 @@ void kin_tick(float dt, float x, float y, int buttons, int size) {
     }
     float h = 32 * dt;
     float decay = 1 / (1 + h + .48f * h * h + .235f * h * h * h);
-    state.x = follow(state.x, &state.vx, state.px - size * .65f, dt, decay);
-    state.y = follow(state.y, &state.vy, state.py + size * .34f, dt, decay);
+    state.x = follow(state.x, &state.vx, state.px, dt, decay);
+    state.y = follow(state.y, &state.vy, state.py, dt, decay);
     state.speed = length(state.vx, state.vy);
+    // A reversal cancels the velocity vector briefly. Filter its magnitude
+    // separately so a turn cannot restart the gait in mid-stride.
+    state.pace += (state.speed - state.pace) * dt / (dt + .047f);
     if (state.speed > size * .15f) {
         state.heading_x = state.vx / state.speed;
         state.heading_y = state.vy / state.speed;
@@ -220,11 +227,12 @@ float kin_phase(void) { return state.age / durations[state.action]; }
 float kin_time(void) { return state.clock; }
 float kin_facing(void) { return state.facing; }
 float kin_look(void) { return state.look; }
-float kin_x(void) { return state.x; }
-float kin_y(void) { return state.y; }
+// Aim the front feet towards the hotspot from either side of the cursor.
+float kin_x(void) { return state.x - state.scale * .32f * state.facing; }
+float kin_y(void) { return state.y - state.scale * (.37f + .085f * state.look); }
 int kin_action(void) { return state.action; }
 int kin_delay(void) {
-    if (state.once || state.transition.progress < 1 || state.rest < 1.f)
+    if (state.once || state.transition.progress < 1 || state.rest < 2.1f)
         return 16;
     if (state.action == SLEEP)
         return 100;
