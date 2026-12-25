@@ -18,12 +18,18 @@ sudo apt-get install build-essential pkg-config libx11-dev libxext-dev libxi-dev
 Run the checks for the code you changed
 
 - **Engine** · `make test` checks behavior and rendered frames. For motion changes, check all eight directions, interruptions and the smallest size in the playground.
-- **Web** · `make serve` builds the WebAssembly module and serves [the playground](http://127.0.0.1:8080/#playground). Check mouse and touch controls. Use `python3 tests/downloads.py` for download changes.
+- **Web** · Run `make web` and `node tests/web.cjs --web-only` with Node 22 or newer. Use `python3 tests/downloads.py` for download changes. Check mouse and touch controls with `make serve` at [the playground](http://127.0.0.1:8080/#playground).
 - **Linux** · `make linux` then `xvfb-run -a timeout 15 tests/x11.sh`
 - **Windows** · `make windows` uses MinGW-w64. In an MSYS2 MinGW shell use `make windows WIN_CC=gcc WINDRES=windres`
 - **macOS** · Run `make macos` and `make test-macos` in a graphical session before `make dmg`
 
 On affected desktops, check click-through, monitor changes and pointer restoration on pause and exit. Format changed C and Objective-C with clang-format and web files with Prettier. In pull requests, include the tested platforms and screenshots for visible changes.
+
+## Changes to main
+
+Contributors need an up-to-date pull request, a fresh approval, resolved review threads and passing checks. Organization owners can merge or push directly. Force pushes and deletion are blocked for everyone.
+
+Keep the required job names in [Verify](.github/workflows/verify.yml) in sync with the branch rules. Documentation changes skip builds. Web changes run playground and download checks. Changes to shared inputs such as `web/logo.png`, release tags and manual runs trigger all platforms.
 
 ## Packaging
 
