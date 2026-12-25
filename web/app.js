@@ -140,6 +140,9 @@ function poses() {
 }
 
 function draw() {
+  // The stage can collapse briefly when switching to the full playground.
+  // Keep the current bitmap until ResizeObserver supplies a drawable size.
+  if (!size) return;
   const cx = clamp(originX + engine.kin_x(), size * 0.49, width - size * 0.49);
   const cy = clamp(originY + engine.kin_y(), size * 0.48, height - size * 0.48);
   cat.style.transform = `translate3d(${cx - size / 2}px,${cy - size / 2}px,0)`;
@@ -375,11 +378,7 @@ function events() {
   for (const button of byId("pets").children) {
     button.onclick = () => {
       release();
-      pet = +button.dataset.pet;
-      for (const other of byId("pets").children)
-        other.setAttribute("aria-pressed", other === button);
-      cat.setAttribute("aria-label", button.title);
-      engine.kin_pet(pet);
+      selectPet(button);
       poses();
       if (presenting) engine.kin_play(SIT);
       setSettings(false);
@@ -418,6 +417,14 @@ function events() {
   }).observe(stage);
 }
 
+function selectPet(button) {
+  pet = +button.dataset.pet;
+  for (const other of byId("pets").children)
+    other.setAttribute("aria-pressed", other === button);
+  cat.setAttribute("aria-label", button.title);
+  engine.kin_pet(pet);
+}
+
 async function start() {
   const data = window.pointerkinWasm
     ? Uint8Array.from(atob(window.pointerkinWasm), (char) => char.charCodeAt(0))
@@ -425,7 +432,11 @@ async function start() {
   const { instance } = await WebAssembly.instantiate(data);
   engine = instance.exports;
   layout();
-  engine.kin_pet(pet);
+  const name = new URLSearchParams(location.search).get("pet")?.toLowerCase();
+  const requested = [...byId("pets").children].find(
+    (button) => button.textContent.trim().toLowerCase() === name,
+  );
+  selectPet(requested ?? byId("pets").querySelector('[aria-pressed="true"]'));
   engine.kin_tick(0.01, 0, 0, 0, size);
   engine.kin_play(SIT);
   for (const button of byId("pets").children)

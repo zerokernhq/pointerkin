@@ -9,6 +9,8 @@
 
 Your companion follows the pointer, swats at clicks and curls up when you stop moving. The desktop overlay lets clicks and drags reach the app underneath. Your normal pointer stays visible for precise work.
 
+Fern has a four-beat walk and a bounding gallop. Watch the white tip of the brush follow each turn.
+
 The playground draws the same poses in a browser using WebAssembly. The native apps run offline without a browser or a background service. Both use the same C renderer and synthesize short sounds on demand.
 
 ## Choose your build
@@ -74,13 +76,13 @@ One Linux X11 preview run per companion on Ubuntu 24.04 x64 with Xvfb, a 72 px o
 
 | Measurement                      |      Ink |     Fern |
 | -------------------------------- | -------: | -------: |
-| Median resident memory in motion | 6.39 MiB | 6.43 MiB |
+| Median resident memory in motion | 6.40 MiB | 6.36 MiB |
 | CPU asleep                       |    0.42% |    0.42% |
-| CPU in motion                    |    2.75% |    2.92% |
-| Median response                  |  8.23 ms |  9.22 ms |
-| 95th percentile response         | 15.37 ms | 16.22 ms |
+| CPU in motion                    |    2.83% |    3.42% |
+| Median response                  |  8.87 ms | 10.19 ms |
+| 95th percentile response         | 15.88 ms | 16.53 ms |
 | Window updates in 12 seconds     |      720 |      720 |
-| Longest gap between updates      | 19.67 ms | 18.67 ms |
+| Longest gap between updates      | 21.24 ms | 19.07 ms |
 
 Response measures the time from a simulated pointer move to the first overlay window movement across 20 trials per companion. Display latency and compositor work are outside this measurement. Results vary by hardware and platform.
 
@@ -124,7 +126,9 @@ python3 tests/downloads.py
 make serve
 ```
 
-Open [the playground](http://127.0.0.1:8080/#playground). For desktop downloads, first run `python3 tools/package.py` in a clean Git checkout on x64 Linux. It forces fresh builds, validates file formats and writes binaries, the license and checksums to `web/downloads/`. Run `node tests/web.cjs` with Node 22 or newer to check that the packaged buttons, file signatures and renderer work together.
+Open [the playground](http://127.0.0.1:8080/#playground) or [start with Fern](http://127.0.0.1:8080/?pet=fern#playground). To share a different companion, replace `fern` with its name.
+
+For desktop downloads, first run `python3 tools/package.py` in a clean Git checkout on x64 Linux. It forces fresh builds, validates file formats and writes binaries, the license and checksums to `web/downloads/`. Run `node tests/web.cjs` with Node 22 or newer to check that the packaged buttons, file signatures and renderer work together.
 
 `make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC, binutils and Make, use `make windows WIN_CC=gcc WINDRES=windres`. Override `WASM_CC` to choose another Clang installation.
 

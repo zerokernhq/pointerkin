@@ -312,6 +312,66 @@ static void flop(Rig *r, float fall, float p) {
     r->dizzy = fall;
 }
 
+// The brush trails low from the rump. The tip follows the hips with a delay
+// and fans out to the side as the fox turns toward or away from the viewer.
+static void fox_brush(Canvas *c, Rig *r, float f, float look, float phase, int running) {
+    float low = r->sit + r->rest;
+    float spread = -43 * f + 38 * look * look * look * look * look;
+    for (int i = 0; i <= 12; i++) {
+        float u = i / 12.f;
+        float swish = wave(phase - 2.4f * u);
+        float end = spread + (5 * swish - 10 * c->bend) * look;
+        end = maxf(-43, minf(43, end));
+        float tip = 54 + 12 * low - 11 * running + (5 + 3 * running) * swish - 2 * look;
+        float drop = (11 - 6 * running - 4 * low) * wave(PI * u);
+        r->tail[i] = lerp(r->hip, (Point){50 + end, tip}, u);
+        r->tail[i].y += drop + 2 * swish * wave(PI * u);
+    }
+}
+
+static void fox_gait(Canvas *c, Rig *r, float p, int running) {
+    float f = r->fx, look = r->fy, step = TAU * p;
+    float stretch = running ? wave(step + 2.1f) : 0;
+    float pitch = running ? 3.5f * wave(step - 2.6f) : 1.2f * wave(step * 2);
+    float bounce = running ? 3 + 2.8f * wave(2 * step - 3.2f) : .9f * wave(2 * step - 1);
+    float sway = (running ? .65f : 1.6f) * wave(step);
+    float hip = 23 + bounce - pitch, chest = 25 + bounce + pitch;
+    float back = -11 - 3 * stretch, front = 10 + 2 * stretch;
+    r->lift = running ? smooth((bounce - 3.2f) * .42f) : 0;
+    r->tilt = f * (.045f - .032f * pitch);
+    r->twitch = .12f * wave(step * 2 - .4f) + .78f * running;
+    r->hip = project(r, back, sway, hip);
+    r->chest = project(r, front, -sway, chest);
+    r->head = project(r, 19 + running + 2 * stretch, -.5f * sway,
+                      34 - 5 * running + .63f * bounce + .62f * pitch - 3 * maxf(0, -look));
+    for (int i = 0; i < 4; i++) {
+        int fore = i >= 2;
+        float side = i % 2 ? 1 : -1;
+        // A four-beat walk changes to a gallop with staggered front and hind pairs.
+        // Keep the foot speed constant on the ground and fold the hock on return.
+        float beat =
+            running ? (fore ? 0 : .45f) + (i % 2) * .09f : (fore ? .25f : 0) + (i % 2) * .5f;
+        float u = 1 + p - beat;
+        u -= (int)u;
+        float stance = running ? .24f : .60f;
+        float swing = clamp((u - stance) / (1 - stance));
+        float lift = wave(PI * swing);
+        float sweep = (running ? 14 : 8.4f) * (1 - 2 * clamp(u / stance) + 2 * smooth(swing));
+        // Follow through on toe-off, then reach ahead before the next landing.
+        sweep += (running ? 12 : 3) * (2 * swing - 1) * lift;
+        if (running)
+            sweep += (fore ? 14 : -14) * maxf(0, stretch) * lift;
+        float height = running ? 15 * lift : 7 * lift * lift;
+        float root = fore ? front : back, z = fore ? chest : hip;
+        float x = (fore ? 12 : -12) + sweep;
+        float bend = (fore ? -1 : 1) * (2 + 5 * lift);
+        r->leg[i] = project(r, root, side * 6, z - 2);
+        r->knee[i] = project(r, .52f * root + .48f * x + bend, side * 5, .48f * z + .57f * height);
+        r->paw[i] = project(r, x, side * 4.8f, height);
+    }
+    fox_brush(c, r, f, look, step, running);
+}
+
 static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float look) {
     float step = TAU * p, pulse = wave(PI * p), breathe = wave(rhythm(c, t, 3));
     float rest = action == SLEEP      ? 1
@@ -363,8 +423,8 @@ static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float
         f = x;
     }
     // Keep the longer running tail in frame without shortening the stride.
-    r->center = 50 + (c->pet == FOX ? 3.6f : 6.8f) * f * run;
-    r->width = 1 - .16f * f * f * run;
+    r->center = 50 + (c->pet == FOX ? 1.5f : 6.8f) * f * run;
+    r->width = 1 - (c->pet == FOX ? .14f : .16f * run) * f * f;
     r->fx = f;
     r->fy = look;
     r->sit = sit;
@@ -373,6 +433,12 @@ static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float
     r->mouth = action == MEOW ? pulse : 0;
     r->tilt = .035f * wave(rhythm(c, t, 2.2f)) + .18f * r->happy;
     r->twitch = .075f * wave(rhythm(c, t, 4)) + stride * .014f * wave(step - .9f);
+    r->fold = 0;
+    r->dizzy = 0;
+    if (c->pet == FOX && (walk || run)) {
+        fox_gait(c, r, p, action == RUN);
+        return;
+    }
     // The cat's left paw projects to the viewer's right when facing forward.
     float sideShift = action == PAW_LEFT ? 1 : action == PAW_RIGHT ? -1 : 0;
     float sway = stride * .17f * wave(step) + sideShift * windup * 2.5f + bat * 1.5f;
@@ -453,66 +519,64 @@ static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float
     glance -= pivot * .38f;
     r->fx = f * wave(PI / 2 + glance) - look * wave(glance);
     r->fy = look * wave(PI / 2 + glance) + f * wave(glance);
-    float low = sit + rest;
-    float away = smooth((-look - .58f) * 2.5f);
-    float front = smooth((look - .72f) * 3.6f) * (1 - low) * (1 - run);
-    for (int i = 0; i <= 12; i++) {
-        float u = i / 12.f;
-        float swish = wave(rhythm(c, t, 3.1f) - 2 * u);
-        float peak = 32 + 3 * wave(rhythm(c, t, 2)) - hop + .35f * stride * wave(step - 3 * u) -
-                     11 * maxf(0, look);
-        float h = pelvis + 5 + (1 - rest) * peak * u - rest * 8 * u;
-        float back = -16 - 20 * wave(2.04f * u) + (4 * swish - 1) * u * u;
-        if (run) {
-            // The tail trails the spine through extension and flexion.
-            back = -16 - 43 * u;
-            h = pelvis + 5 + u * (7 + 9 * wave(step - 1.65f * u));
-        } else {
-            back += 3 * walk * u * wave(step - 2 * u);
-            h += u * (3 + 2 * impact);
+    if (c->pet == FOX) {
+        fox_brush(c, r, f, look, rhythm(c, t, 3.1f), 0);
+    } else {
+        float low = sit + rest;
+        float away = smooth((-look - .58f) * 2.5f);
+        float front = smooth((look - .72f) * 3.6f) * (1 - low) * (1 - run);
+        for (int i = 0; i <= 12; i++) {
+            float u = i / 12.f;
+            float swish = wave(rhythm(c, t, 3.1f) - 2 * u);
+            float peak = 32 + 3 * wave(rhythm(c, t, 2)) - hop + .35f * stride * wave(step - 3 * u) -
+                         11 * maxf(0, look);
+            float h = pelvis + 5 + (1 - rest) * peak * u - rest * 8 * u;
+            float back = -16 - 20 * wave(2.04f * u) + (4 * swish - 1) * u * u;
+            if (run) {
+                // The tail trails the spine through extension and flexion.
+                back = -16 - 43 * u;
+                h = pelvis + 5 + u * (7 + 9 * wave(step - 1.65f * u));
+            } else {
+                back += 3 * walk * u * wave(step - 2 * u);
+                h += u * (3 + 2 * impact);
+            }
+            back += (-14 - 27 * u + rest * 40 * u - back) * low;
+            float lateral = sway * (1 - u) + u * (13 * swish + rest * 16 - 18 * c->bend * u);
+            // The raised tail curls to one side when the spine points away from us.
+            lateral =
+                (1 - away) * lateral + away * ((8 * swish - 11 * c->bend) * u + 3 * wave(PI * u));
+            h -= away * 2 * u;
+            lateral += maxf(0, -look) * 12 * f * u + pivot * 24 * u * u;
+            h -= (pivot * 18 + 17 * call) * u;
+            lateral +=
+                sit * (30 - 10 * __builtin_fabsf(f)) * u * maxf(0, look) + rest * 14 * wave(u * PI);
+            h += (4 - h) * smooth(u * 2.5f) * low;
+            Point tail = {r->center + r->width * (back * f + lateral * look),
+                          76 - h + .33f * (back * look - lateral * f)};
+            // In a front view the tail rises behind the head. Let the tip
+            // lag behind each swing instead of flipping sides at a turn.
+            if (front > 0) {
+                Point arc = {r->hip.x + u * (3.8f * swish - 12 * f - 8 * c->bend),
+                             r->hip.y + u * (13 + 8 * swish + 25 * call + 12 * pivot - r->hip.y)};
+                tail = lerp(tail, arc, front);
+            }
+            tail.y += (77 - tail.y + 2 * swish - (4 + 3 * swish) * u * u * u) * low * smooth(u * 2);
+            // A sitting cat drapes the tail on the floor. Ease its tip
+            // inward as the view rotates, keeping it clear of the crop.
+            float drape = 50 + u * (-37 * f + 32 * look) + 5 * swish * u;
+            tail.x += (drape - tail.x) * sit * smooth(u * 2.4f);
+            float extent = __builtin_fabsf(tail.x - 50);
+            if (extent > 40) {
+                float bend = extent - 40;
+                tail.x = 50 + (tail.x > 50 ? 1 : -1) * (40 + 5 * bend / (5 + bend));
+            }
+            if (tail.y < 15) {
+                float bend = 15 - tail.y;
+                tail.y = 15 - 9 * bend / (9 + bend);
+            }
+            r->tail[i] = tail;
         }
-        back += (-14 - 27 * u + rest * 40 * u - back) * low;
-        float lateral = sway * (1 - u) + u * (13 * swish + rest * 16 - 18 * c->bend * u);
-        // The raised tail curls to one side when the spine points away from us.
-        lateral = (1 - away) * lateral + away * ((8 * swish - 11 * c->bend) * u + 3 * wave(PI * u));
-        h -= away * 2 * u;
-        lateral += maxf(0, -look) * 12 * f * u + pivot * 24 * u * u;
-        h -= (pivot * 18 + 17 * call) * u;
-        lateral +=
-            sit * (30 - 10 * __builtin_fabsf(f)) * u * maxf(0, look) + rest * 14 * wave(u * PI);
-        h += (4 - h) * smooth(u * 2.5f) * low;
-        Point tail = {r->center + r->width * (back * f + lateral * look),
-                      76 - h + .33f * (back * look - lateral * f)};
-        // In a front view the tail rises behind the head. Let the tip
-        // lag behind each swing instead of flipping sides at a turn.
-        if (front > 0) {
-            Point arc = {r->hip.x + u * (3.8f * swish - 12 * f - 8 * c->bend),
-                         r->hip.y + u * (13 + 8 * swish + 25 * call + 12 * pivot - r->hip.y)};
-            tail = lerp(tail, arc, front);
-        }
-        tail.y += (77 - tail.y + 2 * swish - (4 + 3 * swish) * u * u * u) * low * smooth(u * 2);
-        // A sitting cat drapes the tail on the floor. Ease its tip
-        // inward as the view rotates, keeping it clear of the crop.
-        float drape = 50 + u * (-37 * f + 32 * look) + 5 * swish * u;
-        tail.x += (drape - tail.x) * sit * smooth(u * 2.4f);
-        if (c->pet == FOX) {
-            // Carry the brush behind the hips instead of flagging it over the head.
-            tail.y = minf(85, tail.y + u * (13 * (1 - low) - 4 * low));
-            tail.x += (50 - tail.x) * .12f;
-        }
-        float extent = __builtin_fabsf(tail.x - 50);
-        if (extent > 40) {
-            float bend = extent - 40;
-            tail.x = 50 + (tail.x > 50 ? 1 : -1) * (40 + 5 * bend / (5 + bend));
-        }
-        if (tail.y < 15) {
-            float bend = 15 - tail.y;
-            tail.y = 15 - 9 * bend / (9 + bend);
-        }
-        r->tail[i] = tail;
     }
-    r->fold = 0;
-    r->dizzy = 0;
     if (rest > 0)
         curl_up(r, rest, breathe, f, look);
     if (tuck > 0)
@@ -537,8 +601,8 @@ static void muzzle(Canvas *c, Rig *r) {
     if (visible <= 0)
         return;
     unsigned line_color = c->pet == MIDNIGHT ? 0x90878a : c->pet == SEAL ? CREAM : c->ink;
-    unsigned nose = c->pet == GINGER || c->pet == FOX ? c->ink : 0xff948b;
-    float x = (c->pet == FOX ? 15.8f : 11.8f) * f;
+    unsigned nose = c->pet == GINGER ? c->ink : 0xff948b;
+    float x = 11.8f * f;
     float y = 9.25f - r->rest * 1.6f - r->mouth * 2.3f - f * f;
     float width = (.58f + .42f * maxf(v, 0)) * visible;
     // A whisker needs enough coverage to survive the small desktop raster.
@@ -561,8 +625,6 @@ static void muzzle(Canvas *c, Rig *r) {
         curve(c, x + 2.5f * w, y + 5.4f, x, y + 2.1f);
         fill(c, line_color);
 
-        if (c->pet == FOX)
-            continue;
         float root = maxf(-14, minf(14, 11 * f + side * 10.1f));
         float span = side * (9.6f - 3 * r->rest - 2 * f * f) * cheek;
         for (int j = -1; j <= 1; j += 2) {
@@ -579,6 +641,51 @@ static void muzzle(Canvas *c, Rig *r) {
     fill(c, nose);
 }
 
+static Point fox_nose(Rig *r) {
+    float forward = smooth((r->fy + .42f) * 2.6f) * (1 - r->fold);
+    return (Point){22 * r->fx * forward, 12 - 5 * r->fx * r->fx - 3 * r->mouth};
+}
+
+static void fox_muzzle(Canvas *c, Rig *r) {
+    float facing = smooth((r->fy + .38f) * 2.7f) * (1 - r->fold);
+    if (facing <= 0)
+        return;
+    Point nose = fox_nose(r);
+    float x = nose.x, y = nose.y;
+    for (int side = -1; side <= 1; side += 2) {
+        float cheek = smooth(.95f - .75f * side * r->fx);
+        float span = (side * 19 - x) * facing;
+        if (side * span <= 0)
+            continue;
+        // Sweep the cream cheek tufts down into the point of the muzzle.
+        begin(c, x, y);
+        curve(c, x + span * .42f, y - 1, x + span * .62f, 3);
+        line(c, x + span * .59f, 5.4f);
+        line(c, x + span, .9f);
+        line(c, x + span * .81f, 6.1f);
+        line(c, x + span * .94f, 5.4f);
+        curve(c, x + span * .6f, 13 + 4 * cheek, x - .7f * side, y + 3.6f);
+        fill(c, CREAM);
+    }
+    float open = r->mouth;
+    if (open > .01f) {
+        oval(c, x - 3 * r->fx, y + 2.6f, 3.6f * facing, 4 * open, c->ink);
+        oval(c, x - 3 * r->fx, y + 4, 2.6f * facing, 2.5f * open, PINK);
+    } else {
+        float smile = 7 * r->fx * facing;
+        begin(c, x, y + 1.5f);
+        curve(c, x - smile * .65f, y + 2.8f, x - smile, y + .3f);
+        curve(c, x - smile * .75f, y + 4, x, y + 3);
+        fill(c, c->ink);
+    }
+    float w = 3.65f * facing;
+    begin(c, x - w, y - 1);
+    curve(c, x, y - 3.4f, x + w, y - 1);
+    curve(c, x + w, y + 1, x, y + 3.1f);
+    curve(c, x - w, y + 1, x - w, y - 1);
+    fill(c, c->ink);
+}
+
 static void face(Canvas *c, Rig *r, float t) {
     int dark = c->pet == MIDNIGHT || c->pet == SEAL;
     float blink =
@@ -592,6 +699,11 @@ static void face(Canvas *c, Rig *r, float t) {
         float x = 12.6f * f + 7.35f * side * v;
         float y = 1.45f + 1.15f * depth;
         float w = smooth((depth + .09f) * 2.2f) * (.46f + .54f * smooth(depth));
+        if (c->pet == FOX) {
+            x = 8.2f * (f + side * v);
+            y -= 1;
+            w = smooth((depth + .1f) * 2);
+        }
         unsigned iris = dark ? c->eye : c->ink;
         if (r->dizzy > .65f) {
             Point prev = {x, y};
@@ -606,13 +718,20 @@ static void face(Canvas *c, Rig *r, float t) {
             curve(c, x, y + (r->happy > .5f ? -4 : 4), x + 3.8f * w, y);
             curve(c, x, y + (r->happy > .5f ? 0 : 8), x - 3.8f * w, y);
             fill(c, iris);
+        } else if (c->pet == FOX) {
+            float h = 3.4f * (1 - blink);
+            oval(c, x, y, 2.9f * w, h, c->ink);
+            oval(c, x - .75f * w, y - .38f * h, w, h * .28f, CREAM);
         } else {
             float h = 4.4f * (1 - blink);
             oval(c, x, y, 4.4f * w, h, c->eye);
             oval(c, x, y, 3.08f * w, h * .70f, c->ink);
         }
     }
-    muzzle(c, r);
+    if (c->pet == FOX)
+        fox_muzzle(c, r);
+    else
+        muzzle(c, r);
 }
 
 // Project tapered strokes into a single signed distance field. Soft unions
@@ -728,9 +847,16 @@ static void limb(Canvas *c, Outline *o, Rig *r, int i, int far) {
             depth *= 1 - r->sit;
         color = blend(c->fur | 0xff000000, c->shade | 0xff000000, smooth(depth * 1.7f)) & 0xffffff;
     }
+    if (c->pet == FOX) {
+        stroke(o, a, knee, i < 2 ? 8 : 5.6f, 3.8f, 3, color);
+        unsigned boot = far ? c->ink : c->mark;
+        stroke(o, lerp(knee, paw, .18f), paw, 3.5f, 2.8f, 2, boot);
+        stroke(o, paw, (Point){paw.x + 3 * r->fx, paw.y + 1}, 3.6f, 3.2f, 1.5f, boot);
+        return;
+    }
     stroke(o, a, knee, i < 2 ? 8.4f : 6.9f, 5.35f, 4, color);
     stroke(o, knee, paw, 5.1f, 4.7f, 2.5f, color);
-    if (c->pet == FOX || c->pet == SEAL)
+    if (c->pet == SEAL)
         color = c->mark;
     Point toe = {paw.x + 2.8f * r->fx, paw.y + .6f};
     stroke(o, paw, toe, 5.15f, 4.7f, 1.6f, color);
@@ -752,8 +878,9 @@ static unsigned tail_color(Canvas *c, int i) {
 
 static float tail_radius(Canvas *c, int joint) {
     float u = joint / 12.f;
-    float radius = 4.2f - 2.46f * u;
-    return c->pet == FOX ? radius + 4.7f * wave(PI * u) : radius;
+    if (c->pet == FOX)
+        return 5 - 4 * u + 7.8f * wave(PI * u);
+    return 4.2f - 2.46f * u;
 }
 
 // Only the raised part crosses the back. Taper its contour into the rump
@@ -771,6 +898,8 @@ static void raised_tail(Canvas *c, Rig *r) {
                     pass ? tail_color(c, i) : c->mark);
         }
     }
+    if (c->pet == FOX)
+        capsule(c, r->tail[5], r->tail[10], 6, 1, c->fur);
 }
 
 static void tabby_stripes(Canvas *c, Rig *r, float open) {
@@ -838,18 +967,6 @@ static void head_details(Canvas *c, Rig *r) {
         curve(c, x - w, 13.8f, x - w, 1);
         fill(c, c->mark);
     }
-    if (c->pet == FOX && facing > 0) {
-        float nose = 15.8f * r->fx;
-        for (int side = -1; side <= 1; side += 2) {
-            float span = (side * (20 - 3 * profile) - nose) * facing;
-            begin(c, nose - side, 7.2f);
-            curve(c, nose + span * .44f, 9, nose + span, 2);
-            curve(c, nose + span * .94f, 9, nose + span * .71f, 10.5f);
-            line(c, nose + span * .76f, 10.8f);
-            curve(c, nose + span * .46f, 15.6f, nose * .67f - side, 15.6f);
-            fill(c, CREAM);
-        }
-    }
     float behind = smooth((r->fy - .7f) * 4) * smooth((r->head.y - r->tail[12].y - 16) * .2f);
     accent(c, (Point){-6.5f, -14.3f}, (Point){0, -16.7f}, (Point){6.5f, -14.3f}, 0, .76f,
            visible * behind);
@@ -858,9 +975,8 @@ static void head_details(Canvas *c, Rig *r) {
         float near = smooth(.75f - side * r->fx);
         float x = side * (12 + profile * 2.5f);
         float turn = smooth((profile - .5f) * 2);
-        if (c->pet != FOX)
-            accent(c, (Point){x, 13 - turn * 8}, (Point){x * .85f, 15 - turn * 2},
-                   (Point){x * .36f, 15.8f}, side * .58f, .62f, visible * near);
+        accent(c, (Point){x, 13 - turn * 8}, (Point){x * .85f, 15 - turn * 2},
+               (Point){x * .36f, 15.8f}, side * .58f, .62f, visible * near);
     }
     // A folded inner rim separates the nearer ear in profile.
     int side = r->fx > 0 ? -1 : 1;
@@ -877,6 +993,64 @@ static void head_details(Canvas *c, Rig *r) {
     }
 }
 
+static Point fox_ear(Rig *r, int side) {
+    float spread = 6 + 10 * __builtin_fabsf(r->fy);
+    float lean = 5 + 9 * r->twitch;
+    float fold = 13 * r->fold + 2 * r->rest + 4 * r->dizzy;
+    return (Point){side * spread - lean * r->fx,
+                   -27 + fold + side * r->fx * 2 + 7 * r->twitch * r->fx * r->fx};
+}
+
+static void fox_head(Canvas *c, Outline *o, Rig *r, Matrix skull) {
+    for (int side = -1; side <= 1; side += 2) {
+        Point tip = fox_ear(r, side);
+        Point base = map(skull, 9 * side - 2 * r->fx, -6);
+        stroke(o, base, map(skull, tip.x, tip.y), 8.8f, 1.3f, 2, c->mark);
+    }
+    Point brow = map(skull, 0, -3);
+    stroke(o, brow, r->head, 13.8f, 12.8f, 2, c->fur);
+    for (int side = -1; side <= 1; side += 2) {
+        Point root = map(skull, 6 * side, -.5f);
+        stroke(o, root, map(skull, 20 * side, 1), 10, 1.3f, 1, c->fur);
+        stroke(o, root, map(skull, 17 * side, 6), 9.6f, 1.1f, 1, c->fur);
+    }
+    Point nose = fox_nose(r);
+    stroke(o, r->head, map(skull, nose.x, nose.y), 12, 3.6f, 2, c->fur);
+}
+
+static void fox_ears(Canvas *c, Rig *r) {
+    for (int side = -1; side <= 1; side += 2) {
+        float visible = smooth(r->fy - side * r->fx) * (1 - r->fold);
+        if (visible <= 0)
+            continue;
+        Point tip = fox_ear(r, side);
+        float x = 9 * side - 2 * r->fx;
+        begin(c, x - 4, -10);
+        line(c, .75f * tip.x + .25f * x, tip.y + 4);
+        line(c, x + 4, -10);
+        curve(c, x, -13, x - 4, -10);
+        paint(c, 0xffb279, (unsigned)(255 * visible));
+    }
+}
+
+static void cat_head(Canvas *c, Outline *o, Rig *r, Matrix skull) {
+    // A broad cheek line narrows into the crown as the head turns.
+    float radius = 14.4f - 1.5f * r->fold - .8f * r->rest;
+    float cheeks = 2.1f + 2.1f * __builtin_fabsf(r->fy);
+    stroke(o, map(skull, -cheeks, 1.8f), map(skull, cheeks, 1.8f), radius, radius, 3, c->fur);
+    stroke(o, r->head, map(skull, 0, -3.4f), radius, radius - 1.9f, 4, c->fur);
+    for (int side = -1; side <= 1; side += 2) {
+        float x;
+        Point tip = ear_tip(r, side, &x);
+        Point base = map(skull, x, -7);
+        Point end = map(skull, tip.x, tip.y);
+        Point mid = lerp(base, end, .55f);
+        unsigned color = c->pet == SEAL ? c->mark : c->fur;
+        stroke(o, base, mid, 8.2f, 4.8f, 4.2f, color);
+        stroke(o, mid, end, 4.8f, 1.4f, .45f, color);
+    }
+}
+
 static void outline(Canvas *c, Rig *r, float t, int action) {
     Outline o;
     o.count = 0;
@@ -886,6 +1060,10 @@ static void outline(Canvas *c, Rig *r, float t, int action) {
         stroke(&o, r->tail[i], r->tail[i + 1], tail_radius(c, i), tail_radius(c, i + 1), .08f,
                tail_color(c, i));
     }
+    if (c->pet == FOX) {
+        // Overlap the white tip with a tuft following the curve of the brush.
+        stroke(&o, r->tail[5], r->tail[10], 6, 1, .08f, c->fur);
+    }
     int far[4];
     for (int i = 0; i < 4; i++) {
         far[i] =
@@ -893,7 +1071,10 @@ static void outline(Canvas *c, Rig *r, float t, int action) {
         if (far[i])
             limb(c, &o, r, i, 1);
     }
-    stroke(&o, r->hip, r->chest, 14.1f + r->sit, 13.2f - r->sit, 4, c->fur);
+    if (c->pet == FOX)
+        stroke(&o, r->hip, r->chest, 11.7f + 3.5f * r->sit, 11.5f, 4, c->fur);
+    else
+        stroke(&o, r->hip, r->chest, 14.1f + r->sit, 13.2f - r->sit, 4, c->fur);
     if (r->sit > 0) {
         // Weight settles onto the folded hind legs, widening the seated base.
         for (int i = 0; i < 2; i++) {
@@ -903,45 +1084,31 @@ static void outline(Canvas *c, Rig *r, float t, int action) {
         }
     }
     stroke(&o, r->chest, r->head, 11.8f, 10, 4, c->fur);
-    if (c->pet == FOX && r->fy > -.15f) {
-        float bib = smooth(2 * (r->fy + .15f));
-        Point tip = {r->chest.x + 5 * r->fx, r->chest.y + 8};
-        stroke(&o, r->head, tip, 10 * bib, 2 * bib, .5f, CREAM);
-    }
     for (int i = 0; i < 4; i++)
         if (!far[i])
             limb(c, &o, r, i, 0);
+    if (c->pet == FOX && r->fy > -.25f) {
+        float bib = smooth(3 * (r->fy + .25f)) * (1 - r->fold) * (1 - r->rest);
+        Point collar = {r->head.x + 1.2f * r->fx, r->head.y + 8};
+        Point tip = {r->chest.x + 9 * r->fx, r->chest.y + 10};
+        stroke(&o, collar, tip, 10 * bib, 1.2f * bib, .5f, CREAM);
+    }
 
     Matrix world = c->m;
     Matrix skull = place((Matrix){0, 0, 1, 0, 0, 1}, r->head.x, r->head.y, r->tilt, 1, 1);
-    // A broad cheek line narrows into the crown as the head turns.
-    float radius = 14.4f - 1.5f * r->fold - .8f * r->rest;
-    float cheeks = 2.1f + 2.1f * __builtin_fabsf(r->fy);
-    stroke(&o, map(skull, -cheeks, 1.8f), map(skull, cheeks, 1.8f), radius, radius, 3, c->fur);
-    stroke(&o, r->head, map(skull, 0, -3.4f), radius, radius - 1.9f, 4, c->fur);
-    for (int side = -1; side <= 1; side += 2) {
-        float x;
-        Point tip = ear_tip(r, side, &x);
-        if (c->pet == FOX) {
-            float span = side * (20 - 3 * __builtin_fabsf(r->fx));
-            stroke(&o, map(skull, span * .48f, 4), map(skull, span, 2), 9, 1, 2, c->fur);
-            tip.x += side * 2.2f * (1 - r->dizzy);
-        }
-        Point base = map(skull, x, -7);
-        Point end = map(skull, tip.x, tip.y);
-        Point mid = lerp(base, end, c->pet == FOX ? .72f : .55f);
-        float taper = c->pet == FOX ? 3.3f : 4.8f;
-        stroke(&o, base, mid, 8.2f, taper, 4.2f, c->pet == SEAL ? c->mark : c->fur);
-        unsigned tip_color = c->pet == SEAL || c->pet == FOX ? c->mark : c->fur;
-        stroke(&o, mid, end, taper, 1.4f, .45f, tip_color);
-    }
     if (c->pet == FOX)
-        stroke(&o, r->head, map(skull, 16 * r->fx, 8), 11, 3.4f, 2, c->fur);
+        fox_head(c, &o, r, skull);
+    else
+        cat_head(c, &o, r, skull);
     silhouette(c, &o);
-    body_details(c, r);
+    if (c->pet != FOX)
+        body_details(c, r);
     raised_tail(c, r);
     c->m = place(world, r->head.x, r->head.y, r->tilt, 1, 1);
-    head_details(c, r);
+    if (c->pet == FOX)
+        fox_ears(c, r);
+    else
+        head_details(c, r);
     if (c->pet == GINGER && r->fy > -.34f)
         for (int i = -1; i <= 1; i++) {
             float x = 5.3f * i + 3.3f * r->fx;

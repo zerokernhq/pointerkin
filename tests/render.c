@@ -48,10 +48,13 @@ static void check_muzzle(int pet) {
 }
 
 // Measure the connected body at the centerline, excluding the translucent shadow.
-static int width_at(const unsigned *row) {
+static int width_at(const unsigned *row, int pet) {
     int l = 50, r = 50;
     while (l > 0 && row[l - 1] >> 31)
         l--;
+    // The fox's brush fans out to the right. Measure its unobstructed flank.
+    if (pet == FOX)
+        return 2 * (50 - l);
     while (r < 100 && row[r] >> 31)
         r++;
     return r - l;
@@ -59,8 +62,8 @@ static int width_at(const unsigned *row) {
 
 static void check_sitting_shape(int pet) {
     const unsigned *p = kin_preview(100, pet, SIT, 0, 0, 1);
-    int shoulders = width_at(p + 58 * 100);
-    int haunches = width_at(p + 68 * 100);
+    int shoulders = width_at(p + 58 * 100, pet);
+    int haunches = width_at(p + 68 * 100, pet);
     assert(shoulders > 20 && haunches >= shoulders + 4);
 }
 
@@ -76,7 +79,45 @@ static void check_brush(void) {
     assert(cream >= 12);
 }
 
+static void check_fox_gaits(void) {
+    int airborne = 0;
+    for (int i = 0; i < 24; i++) {
+        float phase = i / 24.f;
+        // The walking brush trails low behind the hips, clear of the ears.
+        unsigned *pixels = kin_preview(100, FOX, WALK, phase, 1, 0);
+        int tip = 0;
+        for (int y = 48; y < 82; y++)
+            for (int x = 1; x < 20; x++)
+                tip += pixels[y * 100 + x] == 0xffd6f1ff;
+        assert(tip >= 8);
+        // A walking fox keeps a paw on the ground. The gallop has a flight phase.
+        for (int action = WALK; action <= RUN; action++) {
+            pixels = kin_preview(100, FOX, action, phase, 1, 0);
+            int contact = 0;
+            for (int y = 77; y < 85; y++)
+                for (int x = 20; x < 92; x++)
+                    contact += pixels[y * 100 + x] == 0xff292b51;
+            if (action == WALK)
+                assert(contact);
+            else
+                airborne += !contact;
+        }
+    }
+    assert(airborne >= 3 && airborne <= 14);
+}
+
+// Midway between compass directions the outer ear swings widest during the fall.
+static void check_fox_fall(void) {
+    for (int side = -1; side <= 1; side += 2) {
+        const unsigned *p = kin_preview(48, FOX, SPIN, .75f, .195f * side, -.981f * side);
+        for (int y = 0; y < 48; y++)
+            assert(!((p[y * 48] | p[y * 48 + 47]) >> 31));
+    }
+}
+
 int main(void) {
+    check_fox_fall();
+    check_fox_gaits();
     check_brush();
     for (int pet = 0; pet < PET_COUNT; pet++) {
         check_sitting_shape(pet);
