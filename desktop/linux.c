@@ -418,6 +418,9 @@ static int input(XEvent e, double *next) {
             XShapeCombineMask(d, pet, ShapeBounding, 0, 0, None, ShapeSet);
     } else if (!paused && key >= XK_F1 && key <= XK_F6) {
         pending = 0;
+        // Consume travel to the button before it can cancel Call or Load.
+        if (e.type == ButtonRelease)
+            kin_tick(0, e.xbutton.x_root, e.xbutton.y_root, 0, side);
         kin_play(actions[key - XK_F1]);
     } else if (key >= XK_1 && key < XK_1 + PET_COUNT) {
         cue(NULL);
@@ -454,8 +457,9 @@ int main(void) {
     else
         randr_event = 0;
     if (XQueryExtension(d, "XInputExtension", &xi, &a, &b)) {
+        // XI 2.1 delivers wheel events during another application's drag.
         a = 2;
-        b = 0;
+        b = 1;
         if (XIQueryVersion(d, &a, &b) != Success)
             xi = 0;
     }

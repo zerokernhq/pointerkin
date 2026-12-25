@@ -5,7 +5,11 @@ set -eu
 app=${1:-./build/pointerkin}
 "$app" &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || :' EXIT
+# A separate client grabs the pointer while a drag is in progress.
+xev -name 'Drag target' -geometry 160x120+320+240 -event button >/dev/null &
+target=$!
+trap 'kill "$pid" "$target" 2>/dev/null || :' EXIT
+drag=$(timeout 5 xdotool search --sync --onlyvisible --name '^Drag target$' | head -1)
 panel=$(timeout 5 xdotool search --sync --onlyvisible --name '^Pointerkin$' | head -1)
 pet=$(timeout 5 xdotool search --sync --onlyvisible --name '^Pointerkin companion$' | head -1)
 test -n "$panel" && test -n "$pet"
@@ -25,13 +29,24 @@ check_pet 'Ink (black)'
 xdotool mousemove 1 1
 sleep .4
 xdotool getwindowgeometry "$pet" | grep 'Position: 0,0 '
+xdotool windowraise "$drag"
 xdotool mousemove 400 300
 sleep .5
 first=$(xdotool getwindowgeometry "$pet")
 xdotool mousedown 1 mousemove 750 480
 sleep .6
 test "$first" != "$(xdotool getwindowgeometry "$pet")"
+# A wheel tick should move the rolling pet even with the pointer held still.
+first=$(xdotool getwindowgeometry "$pet")
+xdotool click 4
+sleep .3
+test "$first" != "$(xdotool getwindowgeometry "$pet")"
 xdotool mouseup 1
+# Move and click Load in one go. Its spinner reaches the top of the 72 px overlay.
+sleep .5
+xdotool mousemove --window "$panel" 164 236 click 1
+sleep .4
+xwininfo -shape -id "$pet" | grep -E 'Window shape extents:.*\+[0-4]$'
 # A newly raised window must remain clickable without hiding the companion.
 xdotool windowraise "$panel"
 xdotool mousemove --window "$panel" 65 294
@@ -69,5 +84,6 @@ xdotool click 5
 xdotool key --window "$panel" F1
 xdotool keydown --window "$panel" q
 wait "$pid"
+kill "$target"
 trap - EXIT
 echo 'X11 movement, pause, keyboard and click selection, resume and quit passed'
