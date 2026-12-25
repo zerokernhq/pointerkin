@@ -16,8 +16,13 @@ def request(path, method="GET", **headers):
     connection = HTTPConnection(*server.server_address, timeout=5)
     try:
         connection.request(method, "/" + path, headers=headers)
-        response = connection.getresponse()
-        return response.status, response.headers, response.read()
+        # The final bytes can arrive before the server commits the count.
+        # Wait for the HTTP/1.0 connection to close before querying the total.
+        with connection.sock.makefile("rb") as stream:
+            response = connection.getresponse()
+            body = response.read()
+            assert not stream.read()
+            return response.status, response.headers, body
     finally:
         connection.close()
 
@@ -61,5 +66,35 @@ with TemporaryDirectory() as tmp:
     with make_server(0, web, database) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         assert count() == {"downloads": 8}
+        browser = {"User-Agent": "Test browser"}
+        headers = request(binary, **browser, **{"X-Forwarded-Proto": "https"})[1]
+        cookie = headers["Set-Cookie"]
+        assert cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
+        assert "Path=/" + binary in cookie and "Secure" in cookie
+        browser["Cookie"] = cookie.split(";")[0]
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(lambda _: request(binary, **browser), range(6)))
+        assert count() == {"downloads": 9}
         server.shutdown()
-    print("Download counting, exclusions, concurrent requests and restart passed")
+
+    with make_server(0, web, database) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        request(binary, **browser)
+        assert count() == {"downloads": 9}
+        # A different browser with the same user agent still gets counted.
+        request(binary, **{"User-Agent": "Test browser"})
+        assert count() == {"downloads": 10}
+        (web / binary).write_bytes(b"new version")
+        request(binary, **browser)
+        assert count() == {"downloads": 11}
+        assert "Set-Cookie" not in request(binary, **{"Sec-GPC": "1"})[1]
+        assert "Set-Cookie" not in request(binary, DNT="1")[1]
+        assert count() == {"downloads": 13}
+        with server.connect() as db:
+            db.execute("UPDATE recent SET expires = 0")
+        request(binary, **browser)
+        assert count() == {"downloads": 14}
+        with server.connect() as db:
+            assert db.execute("SELECT count(*) FROM recent").fetchone() == (1,)
+        server.shutdown()
+    print("Download counting, deduplication, privacy signals and restart passed")

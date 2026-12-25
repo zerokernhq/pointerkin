@@ -1,5 +1,6 @@
 """Build and package a clean checkout for the static site on x64 Linux."""
 
+import base64
 import hashlib
 from pathlib import Path
 import shutil
@@ -29,16 +30,70 @@ def check_builds():
         raise SystemExit("Expected a WebAssembly module.")
 
 
+def mac_builder(target):
+    """Ship readable build inputs when this host cannot produce a tested DMG."""
+    inputs = (
+        "Makefile",
+        "LICENSE",
+        "core/kin.h",
+        "core/kin.c",
+        "core/art.c",
+        "core/sound.c",
+        "desktop/macos.m",
+        "desktop/Info.plist",
+        "desktop/Pointerkin.icns",
+        "web/logo.png",
+    )
+    with target.open("w", encoding="utf-8", newline="\n") as out:
+        out.write("""#!/bin/sh
+# Pointerkin local Mac builder. Only the two icon files are base64 encoded.
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+if [ "$(uname -s)" != Darwin ]; then
+    echo "This builder requires macOS 11 or newer" >&2
+    exit 1
+fi
+if ! xcrun --find clang >/dev/null 2>&1; then
+    echo "Install Apple Command Line Tools with xcode-select --install and try again" >&2
+    exit 1
+fi
+cd "$(dirname "$0")"
+folder=$(mktemp -d ./Pointerkin.XXXXXX)
+cd "$folder"
+mkdir core desktop web
+""")
+        # Quoted delimiters keep the source literal, including Make variables.
+        for name in inputs:
+            data = (root / name).read_bytes()
+            image = name.endswith((".icns", ".png"))
+            text = base64.encodebytes(data).decode() if image else data.decode()
+            if "POINTERKIN_FILE" in text.splitlines():
+                raise ValueError(f"Unexpected delimiter in {name}")
+            command = "base64 -D" if image else "cat"
+            out.write(f"{command} > {name} <<'POINTERKIN_FILE'\n")
+            out.write(text.rstrip("\n") + "\nPOINTERKIN_FILE\n")
+        out.write("""make macos
+mv build/Pointerkin.app .
+echo "Built $PWD/Pointerkin.app"
+if [ -t 1 ]; then open -R Pointerkin.app; fi
+""")
+    subprocess.run(["sh", "-n", target], check=True)
+
+
 def package(stage):
+    builder = "pointerkin-macos.command"
+    mac_builder(stage / builder)
     files = {
         "pointerkin-windows-x64.exe": exe,
         "pointerkin-linux-x64": binary,
+        builder: stage / builder,
         "LICENSE": root / "LICENSE",
     }
     manifest = stage / "SHA256SUMS"
     with manifest.open("w", encoding="ascii", newline="\n") as sums:
         for name, src in files.items():
-            shutil.copy(src, stage / name)
+            if src != stage / name:
+                shutil.copy(src, stage / name)
             digest = hashlib.sha256((stage / name).read_bytes()).hexdigest()
             print(f"{digest}  {name}", file=sums)
 

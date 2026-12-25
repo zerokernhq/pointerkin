@@ -19,6 +19,7 @@ const manifest = read("downloads/SHA256SUMS").trim().split("\n");
 for (const [file, magic] of [
   ["pointerkin-windows-x64.exe", "4d5a"],
   ["pointerkin-linux-x64", "7f454c46"],
+  ["pointerkin-macos.command", "23212f62696e2f7368"],
 ]) {
   assert(
     assets.some(([, url]) => url === "./downloads/" + file),

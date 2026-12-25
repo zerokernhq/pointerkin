@@ -470,18 +470,27 @@ document.addEventListener("keydown", (e) => {
     menu.focus();
   }
 });
-function showDownloads(platform) {
-  if (platform) {
-    if (!download.open) download.setAttribute("data-guide", "");
-    byId(platform).open = true;
-  }
+function showDownloads(platform, file) {
+  if (platform) byId(platform).open = true;
   if (!download.open) download.showModal();
-  byId("builds").scrollTop = 0;
-  if (platform) byId(platform).querySelector("summary").focus();
+  const builds = byId("builds");
+  builds.scrollTop = 0;
+  if (file) {
+    file.focus({ preventScroll: true });
+    file.scrollIntoView({ block: "nearest" });
+  } else if (platform) {
+    const summary = byId(platform).querySelector("summary");
+    summary.focus({ preventScroll: true });
+    if (
+      summary.getBoundingClientRect().bottom >
+      builds.getBoundingClientRect().bottom - 72
+    )
+      summary.scrollIntoView({ block: "start" });
+  }
   if (engine) sync();
 }
 
-// The preview host counts binary responses. Never estimate downloads from clicks.
+// The preview host deduplicates completed downloads. Do not count clicks.
 async function updateTotal() {
   if (location.protocol === "file:") return;
   const total = byId("total");
@@ -502,7 +511,7 @@ async function updateTotal() {
   }
 }
 
-// The Mac runner contributes the disk image and its digest after the launch test.
+// Prefer the native disk image only when both the manifest and the file exist.
 async function checkMacBuild() {
   if (location.protocol === "file:") return;
   const file = "pointerkin-macos-universal.dmg";
@@ -518,19 +527,23 @@ async function checkMacBuild() {
       )
     )
       return;
-    byId("mac").href = "./downloads/" + file;
-    byId("mac").hidden = byId("macos").hidden = false;
-    byId("mac-note").hidden = true;
+    const url = "./downloads/" + file;
+    const disk = await fetch(url, { method: "HEAD", cache: "no-store" });
+    if (!disk.ok || disk.headers.get("content-type")?.includes("text/html"))
+      return;
+    byId("mac").href = url;
+    byId("mac").querySelector("small").textContent = "Universal DMG";
+    byId("mac-note").hidden = byId("mac-source").hidden = true;
+    byId("mac-dmg").hidden = false;
   } catch {
-    // The two direct downloads still work without the optional Mac manifest entry.
+    // The local builder remains available when the disk image is unavailable.
   }
 }
 
 updateTotal();
-byId("get").onclick = () => {
-  showDownloads();
-  checkMacBuild();
-};
+checkMacBuild();
+byId("get").onclick = () => showDownloads();
+byId("get-mac").onclick = () => showDownloads("macos", byId("mac"));
 for (const link of document.querySelectorAll("[data-platform]")) {
   link.onclick = () => {
     showDownloads(link.dataset.platform);
@@ -538,7 +551,6 @@ for (const link of document.querySelectorAll("[data-platform]")) {
   };
 }
 download.onclose = () => {
-  download.removeAttribute("data-guide");
   updateTotal();
   for (const item of download.querySelectorAll("details[open]"))
     item.open = false;

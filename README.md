@@ -17,11 +17,11 @@ The playground draws the same poses in a browser using WebAssembly. The native a
 
 In the playground site, use **Downloads** for the app, first run guide and checksums. Choose just the file for your system.
 
-| Platform                                   | File                             | What to expect                                               |
-| ------------------------------------------ | -------------------------------- | ------------------------------------------------------------ |
-| Windows 10 version 1703 or later, x64      | `pointerkin-windows-x64.exe`     | Portable app with a tray menu                                |
-| Linux x86-64 with X11                      | `pointerkin-linux-x64`           | Native executable with a control window                      |
-| macOS 11 or later, Apple silicon and Intel | `pointerkin-macos-universal.dmg` | Mac build target only until a tested disk image is available |
+| Platform                                   | File                         | What to expect                                   |
+| ------------------------------------------ | ---------------------------- | ------------------------------------------------ |
+| Windows 10 version 1703 or later, x64      | `pointerkin-windows-x64.exe` | Portable app with a tray menu                    |
+| Linux x86-64 with X11                      | `pointerkin-linux-x64`       | Native executable with a control window          |
+| macOS 11 or later, Apple silicon and Intel | `pointerkin-macos.command`   | Local builder requiring Apple Command Line Tools |
 
 **Preview builds are unsigned and distributed outside the Microsoft Store and Mac App Store.** [Verify your file](#verify-a-download) before opening it. Stop if the hash differs, the OS reports damage, a security policy blocks the app or a scanner detects a threat. Keep security protections enabled.
 
@@ -46,7 +46,17 @@ Click a portrait or press **1** Maple, **2** Ink, **3** Pearl, **4** Mist, **5**
 
 ### macOS
 
-With Xcode Command Line Tools installed, run `make macos` and `open build/Pointerkin.app` from the project root. Use the menu bar icon to change companions or quit. Run `make test-macos` in a graphical session before creating the disk image with `make dmg`.
+Choose **macOS** to see which file is available. If the release contains a tested `pointerkin-macos-universal.dmg`, open the verified disk image and drag Pointerkin to Applications.
+
+The current preview offers a local builder instead. It has not been tested on macOS. Install [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install` if needed. Verify the checksum and review the script before running it in Terminal from your download folder.
+
+```sh
+sh pointerkin-macos.command
+```
+
+The builder includes the Mac sources and icons. It runs `make macos` in a new folder beside the download and reveals `Pointerkin.app` in Finder. Move the app to Applications, open it and use the menu bar icon to change companions or quit.
+
+From a checkout, use `make macos` and `open build/Pointerkin.app`. Run `make test-macos` in a graphical session before creating the disk image with `make dmg`.
 
 The preview has no Developer ID signature or Apple notarization. For an unverified developer warning on a trusted build, see [Apple’s guidance](https://support.apple.com/en-us/102445) on **System Settings** → **Privacy & Security** → **Open Anyway**.
 
@@ -76,13 +86,13 @@ One Linux X11 preview run per companion on Ubuntu 24.04 x64 with Xvfb, a 72 px o
 
 | Measurement                      |      Ink |     Fern |
 | -------------------------------- | -------: | -------: |
-| Median resident memory in motion | 6.40 MiB | 6.36 MiB |
-| CPU asleep                       |    0.42% |    0.42% |
-| CPU in motion                    |    2.83% |    3.42% |
-| Median response                  |  8.87 ms | 10.19 ms |
-| 95th percentile response         | 15.88 ms | 16.53 ms |
+| Median resident memory in motion | 6.46 MiB | 6.42 MiB |
+| CPU asleep                       |    0.33% |    0.50% |
+| CPU in motion                    |    2.67% |    3.17% |
+| Median response                  |  9.06 ms |  9.22 ms |
+| 95th percentile response         | 16.51 ms | 16.29 ms |
 | Window updates in 12 seconds     |      720 |      720 |
-| Longest gap between updates      | 21.24 ms | 19.07 ms |
+| Longest gap between updates      | 17.37 ms | 20.40 ms |
 
 Response measures the time from a simulated pointer move to the first overlay window movement across 20 trials per companion. Display latency and compositor work are outside this measurement. Results vary by hardware and platform.
 
@@ -90,7 +100,11 @@ Response measures the time from a simulated pointer move to the first overlay wi
 
 Pointerkin processes pointer position, mouse buttons and wheel events in memory. The desktop app has no telemetry, network client, startup registration or saved pointer history. It does not inspect documents, window titles, clipboard contents or screenshots. Pause hides the companion and stops pointer monitoring. Quit ends the process.
 
-The playground uses local fonts, artwork and code. Pointer movement and audio stay in the browser. The preview server stores one aggregate download total outside the web directory in `build/downloads.sqlite3`. It increments after writing an app file to the connection. Repeats count again. It cannot identify people or confirm installation. The server keeps no visitor IDs or access logs. A hosting or tunnel provider can still receive ordinary HTTP requests. Static and offline copies work without a counter.
+The playground uses local fonts, artwork and code. Pointer movement and audio stay in the browser. The preview server estimates downloads after writing a file to the connection. This count includes the Mac builder and cannot establish how many people installed the app.
+
+Each download path gets a random first-party cookie for 30 days. A fingerprint combines the cookie, browser user agent, filename and file contents. The server keeps a total and expiring hashes in `build/downloads.sqlite3` outside the web directory. Expired hashes are removed on startup or the next download. It keeps no raw cookie values, user agents, IP addresses or access logs. Hosting providers still receive HTTP requests.
+
+Repeat downloads of the same file from the same browser normally count once in that window. Browser updates, blocked or cleared cookies and new builds can count again. Requests with Global Privacy Control or Do Not Track count individually without fingerprinting. Static and offline copies have no counter.
 
 ## Verify a download
 
@@ -108,6 +122,7 @@ On Linux or macOS run the matching command and look for the filename followed by
 
 ```sh
 grep '  pointerkin-linux-x64$' SHA256SUMS | sha256sum --check
+grep '  pointerkin-macos\.command$' SHA256SUMS | shasum -a 256 --check
 grep '  pointerkin-macos-universal\.dmg$' SHA256SUMS | shasum -a 256 --check
 ```
 
@@ -128,7 +143,7 @@ make serve
 
 Open [the playground](http://127.0.0.1:8080/#playground) or [start with Fern](http://127.0.0.1:8080/?pet=fern#playground). To share a different companion, replace `fern` with its name.
 
-For desktop downloads, first run `python3 tools/package.py` in a clean Git checkout on x64 Linux. It forces fresh builds, validates file formats and writes binaries, the license and checksums to `web/downloads/`. Run `node tests/web.cjs` with Node 22 or newer to check that the packaged buttons, file signatures and renderer work together.
+For desktop downloads, first run `python3 tools/package.py` in a clean Git checkout on x64 Linux. It forces fresh builds, validates file formats and writes binaries, the Mac builder, the license and checksums to `web/downloads/`. Run `node tests/web.cjs` with Node 22 or newer to check that the packaged buttons, file signatures and renderer work together.
 
 `make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC, binutils and Make, use `make windows WIN_CC=gcc WINDRES=windres`. Override `WASM_CC` to choose another Clang installation.
 

@@ -84,10 +84,7 @@
                   /></svg
               ></span>
             </h1>
-            <p>
-              Pick one of five cats or a fox<br />Move your pointer and watch
-              them play
-            </p>
+            <p>Choose a companion<br />Move your pointer to play</p>
             <div class="actions">
               <a
                 class="btn primary"
@@ -107,6 +104,14 @@
               >
                 <svg><use href="#down" /></svg>Linux</a
               >
+              <button
+                id="get-mac"
+                class="btn primary"
+                aria-haspopup="dialog"
+                aria-label="macOS download options"
+              >
+                <svg><use href="#down" /></svg>macOS
+              </button>
               <a href="#playground" class="btn"
                 ><svg><use href="#play" /></svg>Try playground</a
               >
@@ -123,7 +128,7 @@
             width="1344"
             height="896"
             fetchpriority="high"
-            alt="Ink leaps for a pointer as Maple and Pearl chase behind"
+            alt="Five cats and Fern the red fox bound after a pointer"
           />
         </section>
         <section id="performance" aria-label="Performance">
@@ -146,7 +151,7 @@
                     </g></svg
                   >RAM while moving
                 </dt>
-                <dd>6.4 <span>MiB</span></dd>
+                <dd>6.5 <span>MiB</span></dd>
               </div>
               <div>
                 <dt>
@@ -175,7 +180,7 @@
                     </g></svg
                   >CPU while asleep
                 </dt>
-                <dd>0.42<span>%</span></dd>
+                <dd>0.33<span>%</span></dd>
               </div>
               <div>
                 <dt>
@@ -221,33 +226,33 @@
                     <tbody>
                       <tr>
                         <th scope="row">Median RAM in motion</th>
-                        <td>6.40 MiB</td>
-                        <td>6.36 MiB</td>
+                        <td>6.46 MiB</td>
+                        <td>6.42 MiB</td>
                       </tr>
                       <tr>
                         <th scope="row">CPU asleep</th>
-                        <td>0.42%</td>
-                        <td>0.42%</td>
+                        <td>0.33%</td>
+                        <td>0.50%</td>
                       </tr>
                       <tr>
                         <th scope="row">CPU in motion</th>
-                        <td>2.83%</td>
-                        <td>3.42%</td>
+                        <td>2.67%</td>
+                        <td>3.17%</td>
                       </tr>
                       <tr>
                         <th scope="row">Median response</th>
-                        <td>8.87 ms</td>
-                        <td>10.19 ms</td>
+                        <td>9.06 ms</td>
+                        <td>9.22 ms</td>
                       </tr>
                       <tr>
                         <th scope="row">95th percentile response</th>
-                        <td>15.88 ms</td>
-                        <td>16.53 ms</td>
+                        <td>16.51 ms</td>
+                        <td>16.29 ms</td>
                       </tr>
                       <tr>
                         <th scope="row">Longest update gap</th>
-                        <td>21.24 ms</td>
-                        <td>19.07 ms</td>
+                        <td>17.37 ms</td>
+                        <td>20.40 ms</td>
                       </tr>
                     </tbody>
                   </table>
@@ -533,9 +538,10 @@
               <summary>How do I get started</summary>
               <div class="answer">
                 <p>
-                  Choose Windows or Linux to download a single file<br />
-                  Open Downloads for checksums and first run steps
+                  Choose Windows or Linux for a ready to run app<br />
+                  Choose macOS for Mac build options
                 </p>
+                <p>Open Downloads for checksums and first run steps</p>
                 <p>
                   These unsigned previews come directly from Pointerkin outside
                   the Microsoft Store and Mac App Store
@@ -550,8 +556,7 @@
               <div class="answer">
                 <p>
                   Tap a portrait in the playground<br />On desktop use the
-                  Windows tray icon or Linux control window to change companions
-                  or adjust size and sound
+                  Windows tray icon, Linux control window or Mac menu bar
                 </p>
               </div>
             </details>
@@ -573,10 +578,17 @@
               <div class="answer">
                 <p>The app uses pointer movements in memory and runs offline</p>
                 <p>No tracking or saved history<br />No access to your files</p>
+                <p>The website counts each file once per browser for 30 days</p>
                 <p>
-                  The website counts app downloads without identifying
-                  visitors<br />
-                  Repeat downloads count again
+                  The server combines a cookie unique to the download path with
+                  the browser user agent and the file contents<br />
+                  It keeps a temporary fingerprint and a total without saving IP
+                  addresses or the original browser details
+                </p>
+                <p>
+                  Clearing cookies or changing browsers can count again<br />
+                  With Global Privacy Control or Do Not Track enabled we skip
+                  fingerprinting and count each download
                 </p>
               </div>
             </details>
@@ -602,46 +614,53 @@
             width="168"
             height="35"
         /></a>
-        <a href="https://x.com/bitan_builds">Inspired by Bitan</a>
         <a download href="./downloads/SHA256SUMS">Checksums</a>
         <a href="./downloads/LICENSE">MIT license</a>
       </footer>
     </div>
     <dialog id="download" aria-labelledby="title">
-      <button class="close" id="close" aria-label="Close downloads">
-        <svg><use href="#cross" /></svg>
-      </button>
-      <h2 id="title">Get Pointerkin</h2>
+      <header>
+        <h2 id="title">Get Pointerkin</h2>
+        <button class="close" id="close" aria-label="Close downloads" autofocus>
+          <svg><use href="#cross" /></svg>
+        </button>
+      </header>
       <div id="builds">
-        <p>
-          Preview 0.1.0<br />Unsigned builds outside the Microsoft Store and Mac
-          App Store
-        </p>
-        <a
-          download
-          data-platform="windows"
-          href="./downloads/pointerkin-windows-x64.exe"
-          >Windows <small>x64 EXE &nbsp; 116 KiB</small
-          ><svg><use href="#down" /></svg
-        ></a>
-        <a
-          download
-          data-platform="linux"
-          href="./downloads/pointerkin-linux-x64"
-          >Linux <small>x64 X11 &nbsp; 90 KiB</small
-          ><svg><use href="#down" /></svg
-        ></a>
-        <a id="mac" hidden download data-platform="macos"
-          >macOS <small>Universal DMG</small><svg><use href="#down" /></svg
-        ></a>
-        <p id="mac-note">macOS download pending native testing</p>
-        <p>
-          Check the file before running it<br />
-          <a download href="./downloads/SHA256SUMS">SHA-256 checksums</a>
-        </p>
+        <section class="files" aria-label="Downloads">
+          <h3>Choose your system</h3>
+          <a
+            download
+            data-platform="windows"
+            href="./downloads/pointerkin-windows-x64.exe"
+            >Windows <small>x64 EXE &nbsp; 118 KiB</small
+            ><svg><use href="#down" /></svg
+          ></a>
+          <a
+            download
+            data-platform="linux"
+            href="./downloads/pointerkin-linux-x64"
+            >Linux <small>x64 X11 &nbsp; 90 KiB</small
+            ><svg><use href="#down" /></svg
+          ></a>
+          <a
+            id="mac"
+            href="./downloads/pointerkin-macos.command"
+            download
+            data-platform="macos"
+            >macOS <small>Build on Mac &nbsp; 192 KiB</small
+            ><svg><use href="#down" /></svg
+          ></a>
+          <p id="mac-note">Mac builder requires Apple Command Line Tools</p>
+          <p>
+            <a download href="./downloads/SHA256SUMS"
+              >Download SHA-256 checksums</a
+            >
+          </p>
+        </section>
         <section class="install" aria-label="First run instructions">
+          <h3>First run</h3>
           <details name="install" id="windows">
-            <summary>First run on Windows</summary>
+            <summary>Windows</summary>
             <div class="answer">
               <p>
                 Right click <code>pointerkin-windows-x64.exe</code><br />
@@ -649,7 +668,7 @@
                 <strong>Show more options</strong>
               </p>
               <p>
-                Open the verified app only if you trust the source and the scan
+                Open the verified file only if you trust the source and the scan
                 is clear
               </p>
               <p>
@@ -662,7 +681,7 @@
             </div>
           </details>
           <details name="install" id="linux">
-            <summary>First run on Linux</summary>
+            <summary>Linux</summary>
             <div class="answer">
               <p>
                 In an X11 session open a terminal in the download folder<br />
@@ -675,27 +694,48 @@
               </p>
             </div>
           </details>
-          <details name="install" id="macos" hidden>
-            <summary>First run on macOS</summary>
+          <details name="install" id="macos">
+            <summary>macOS</summary>
             <div class="answer">
-              <p>
-                Requires macOS 11 or later<br />Open the verified disk image and
-                copy Pointerkin to Applications
-              </p>
-              <p>
-                This preview is not notarized<br />For an unverified developer
-                warning on a trusted build go to
-                <strong>System Settings</strong> then
-                <strong>Privacy &amp; Security</strong><br />Choose
-                <strong>Open Anyway</strong> if offered and confirm
-              </p>
+              <div id="mac-source">
+                <p>
+                  Build locally on Apple silicon or Intel with macOS 11 or
+                  later<br />This preview has not been tested on a Mac
+                </p>
+                <p>
+                  Verify the checksum and review the script before running it
+                </p>
+                <p>
+                  In Terminal from the download folder run<br /><code
+                    >sh pointerkin-macos.command</code
+                  >
+                </p>
+                <p>
+                  Finder shows the new app<br />Move it to Applications and use
+                  the menu bar icon to change companions
+                </p>
+              </div>
+              <div id="mac-dmg" hidden>
+                <p>
+                  Requires macOS 11 or later<br />Open the verified disk image
+                  and copy Pointerkin to Applications
+                </p>
+                <p>
+                  This preview is not notarized<br />For an unverified developer
+                  warning on a trusted build go to
+                  <strong>System Settings</strong> then
+                  <strong>Privacy &amp; Security</strong><br />Choose
+                  <strong>Open Anyway</strong> if offered and confirm
+                </p>
+              </div>
             </div>
           </details>
         </section>
-        <p>
-          Stop on a mismatch or threat alert<br />Keep security protections on
-        </p>
       </div>
+      <p class="notice">
+        Unsigned preview outside the Microsoft Store and Mac App Store<br />
+        Verify your file and stop on a mismatch or threat alert
+      </p>
     </dialog>
   </body>
 </html>
