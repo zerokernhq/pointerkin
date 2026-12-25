@@ -326,7 +326,7 @@ static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float
                                       : 0;
     if (action == WAKE)
         r->closed = maxf(r->closed, reach);
-    // One full pair of taps between the yarn loop points.
+    // Alternate forepaws during the stretch.
     float bat = action == STRETCH ? reach * wave((p - .5f) * TAU / .24f) : 0;
     float call = action == MEOW ? smooth(p / .2f) * smooth((1 - p) / .22f) : 0;
     float lower = action == LOADING ? 3 : call * 11 + (action == PURR ? 6 * pulse : 0);
@@ -451,6 +451,10 @@ static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float
     glance -= pivot * .38f;
     r->fx = f * wave(PI / 2 + glance) - look * wave(glance);
     r->fy = look * wave(PI / 2 + glance) + f * wave(glance);
+    float low = sit + rest;
+    float away = smooth((-look - .58f) * 2.5f);
+    float front = smooth((look - .58f) * 3.2f) * (1 - low);
+    float swing = 1 - 2 * smooth((f - .02f) * 2.6f);
     for (int i = 0; i <= 12; i++) {
         float u = i / 12.f;
         float swish = wave(rhythm(c, t, 3.1f) - 2 * u);
@@ -458,7 +462,6 @@ static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float
                      11 * maxf(0, look);
         float h = pelvis + 5 + (1 - rest) * peak * u - rest * 8 * u;
         float back = -16 - 20 * wave(2.04f * u) + (4 * swish - 1) * u * u;
-        float low = sit + rest;
         if (run) {
             // The tail trails the spine through extension and flexion.
             back = -16 - 43 * u;
@@ -470,17 +473,23 @@ static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float
         back += (-14 - 27 * u + rest * 40 * u - back) * low;
         float lateral = sway * (1 - u) + u * (13 * swish + rest * 16 - 18 * c->bend * u);
         // The raised tail curls to one side when the spine points away from us.
-        float away = smooth((-look - .58f) * 2.5f);
-        lateral = (1 - away) * lateral + away * (7 * swish - 13 * c->bend) * u;
-        h -= away * 6 * u;
-        lateral += pivot * 24 * u * u;
+        lateral =
+            (1 - away) * lateral + away * ((14 * swish - 13 * c->bend) * u + 6 * wave(PI * u));
+        h -= away * 2 * u;
+        lateral += maxf(0, -look) * 12 * f * u + pivot * 24 * u * u;
         h -= (pivot * 18 + 17 * call) * u;
         lateral +=
             sit * (30 - 10 * __builtin_fabsf(f)) * u * maxf(0, look) + rest * 14 * wave(u * PI);
         h += (4 - h) * smooth(u * 2.5f) * low;
-        h += smooth((look - .55f) * 2.3f) * (10 + run * 7) * u * (1 - low);
         Point tail = {r->center + r->width * (back * f + lateral * look),
                       76 - h + .33f * (back * look - lateral * f)};
+        // In a front view the back of the cat is hidden behind its head.
+        // Arc out past the haunch before lifting the tip clear of the ear.
+        if (front > 0) {
+            Point arc = {r->hip.x + swing * (35 * wave(u * 1.84f) + 4.5f * swish * u),
+                         r->hip.y + 16 * wave(PI * u) - (21 + 4 * swish) * u * u};
+            tail = lerp(tail, arc, front);
+        }
         tail.y += (77 - tail.y + 2 * swish) * low * smooth(u * 2);
         // A sitting cat drapes the tail on the floor. Ease its tip
         // inward as the view rotates, keeping it clear of the crop.
@@ -516,6 +525,49 @@ static void bright_eye(Canvas *c, float x, float y, float w, float blink) {
     oval(c, x - 1.2f * w, y - 2.1f * h, 1.11f * w, 1.06f * h, 0xffffff);
 }
 
+static void muzzle(Canvas *c, Rig *r) {
+    float f = r->fx, v = r->fy;
+    float visible = smooth((v + .26f) * 4) * (1 - r->fold);
+    if (visible <= 0)
+        return;
+    unsigned line_color = c->pet == MIDNIGHT ? 0xaea19a : c->ink;
+    unsigned nose = c->pet == GINGER ? c->ink : 0xff948b;
+    float x = 13.35f * f;
+    float y = 8.65f - r->rest * 1.6f - r->mouth * 2.5f;
+    float width = (.58f + .42f * maxf(v, 0)) * visible;
+    float call = r->mouth;
+    if (call > .01f) {
+        oval(c, x, y + 2 + 2.7f * call, 3.8f * width, 4.35f * call, 0x7f3440);
+        oval(c, x, y + 2 + 4.4f * call, 2.5f * width, 2.1f * call, PINK);
+    }
+    for (int side = -1; side <= 1; side += 2) {
+        // The far cheek disappears around the head before the near one.
+        float cheek = visible * smooth((v - side * f + .35f) * 1.5f);
+        if (cheek <= 0)
+            continue;
+        float w = side * cheek;
+        float tip = y + 1.9f - r->happy;
+        begin(c, x, y + .7f);
+        curve(c, x + 1.7f * w, y + 4.7f, x + 4.1f * w, tip - .3f);
+        curve(c, x + 5.3f * w, tip - .8f, x + 5.2f * w, tip + .5f);
+        curve(c, x + 3.1f * w, y + 6.9f, x, y + 3.1f);
+        fill(c, line_color);
+
+        float root = maxf(-15, minf(15, 10 * f + side * 10.5f));
+        float span = side * (10.5f - 3 * r->rest) * cheek;
+        for (int j = -1; j <= 1; j += 2) {
+            float base = 10.2f + 1.55f * j - r->rest * 2.1f;
+            capsule(c, (Point){root, base}, (Point){root + span, base + j * 2.4f * cheek},
+                    .83f * cheek, .39f * cheek, line_color);
+        }
+    }
+    begin(c, x - 2.0f * width, y + .15f);
+    curve(c, x - 2.7f * width, y - 1.5f, x, y - 1.4f);
+    curve(c, x + 2.7f * width, y - 1.5f, x + 2.0f * width, y + .15f);
+    curve(c, x, y + 3.3f, x - 2.0f * width, y + .15f);
+    fill(c, nose);
+}
+
 static void face(Canvas *c, Rig *r, float t) {
     int dark = c->pet == MIDNIGHT;
     float blink =
@@ -527,7 +579,7 @@ static void face(Canvas *c, Rig *r, float t) {
         if (depth < -.1f)
             continue;
         float x = 16.6f * ((dark ? .79f : .73f) * f + .46f * side * v);
-        float y = 1.7f + 1.35f * depth;
+        float y = .65f + 1.35f * depth;
         float w = smooth((depth + .035f) * 1.94f) * (.64f + .36f * smooth(depth));
         unsigned iris = dark ? 0xf6c139 : c->ink;
         if (r->dizzy > .65f) {
@@ -551,18 +603,7 @@ static void face(Canvas *c, Rig *r, float t) {
             oval(c, x, y, 2.62f * w, h * .68f, c->fur);
         }
     }
-    if (v > 0 && r->fold < 1 && r->rest < .6f) {
-        float width = 9 * smooth(v * 1.6f) * (1 - r->fold) * smooth((.6f - r->rest) / .4f);
-        begin(c, -width, 13);
-        curve(c, 0, 19.7f, width, 13);
-        curve(c, 0, 20.9f, -width, 13);
-        fill(c, c->mark);
-    }
-    if (v > -.1f && r->mouth > .08f) {
-        float x = 12 * f;
-        oval(c, x, 9, 3.6f, 4.6f * r->mouth, 0x7f3440);
-        oval(c, x, 9 + 1.8f * r->mouth, 2.5f, 2.2f * r->mouth, PINK);
-    }
+    muzzle(c, r);
 }
 
 // Project tapered strokes into a single signed distance field. Soft unions
@@ -668,7 +709,14 @@ static void silhouette(Canvas *c, Outline *o) {
 
 static void limb(Canvas *c, Outline *o, Rig *r, int i, int far) {
     Point a = r->leg[i], knee = r->knee[i], paw = r->paw[i];
-    unsigned color = far ? c->shade : c->fur;
+    // At a head-on or profile stop a tiny sliver of the opposite leg can
+    // poke through the haunch. Fade its shading as the legs line up.
+    unsigned color = c->fur;
+    if (far) {
+        float spread = __builtin_fabsf(paw.x - r->paw[i ^ 1].x);
+        float depth = __builtin_fabsf(r->fx) * minf(spread * .32f, 1);
+        color = blend(c->fur | 0xff000000, c->shade | 0xff000000, smooth(depth * 1.7f)) & 0xffffff;
+    }
     stroke(o, a, knee, i < 2 ? 8.4f : 6.9f, 5.35f, 4, color);
     stroke(o, knee, paw, 5.1f, 4.7f, 2.5f, color);
     Point toe = {paw.x + 2.8f * r->fx, paw.y + .6f};
@@ -682,7 +730,25 @@ static Point ear_tip(Rig *r, int side, float *base) {
 }
 
 static unsigned tail_color(Canvas *c, int i) {
-    return c->pet == GINGER && i % 3 == 1 ? c->shade : c->fur;
+    return c->pet == GINGER && i >= 5 && i % 3 == 2 ? c->shade : c->fur;
+}
+
+// Only the raised part crosses the back. Taper its contour into the rump
+// so that the base and flank remain a single unbroken shape.
+static void raised_tail(Canvas *c, Rig *r) {
+    float depth = maxf(smooth((-r->fy - .38f) * 2.4f), r->rest);
+    if (depth <= 0)
+        return;
+    for (int pass = 0; pass < 2; pass++) {
+        float width = pass ? 0 : .76f * depth;
+        for (int i = pass ? 0 : 2; i < 12; i++) {
+            float ra = 4.2f - .205f * i;
+            float a = width * smooth((i - 2) * .33f);
+            float b = width * smooth((i - 1) * .33f);
+            capsule(c, r->tail[i], r->tail[i + 1], ra + a, ra - .205f + b,
+                    pass ? tail_color(c, i) : c->mark);
+        }
+    }
 }
 
 static void outline(Canvas *c, Rig *r, float t, int action) {
@@ -707,10 +773,10 @@ static void outline(Canvas *c, Rig *r, float t, int action) {
     stroke(&o, r->hip, r->chest, 14.7f, 13.5f, 5, c->fur);
     if (c->pet == GINGER) {
         // Short tapered stripes that follow the curve of the flank.
-        float profile =
-            smooth((__builtin_fabsf(r->fx) - .38f) * 2) * (1 - r->fold) * (1 - r->dizzy);
+        float profile = smooth((__builtin_fabsf(r->fx) - .53f) * 2.4f) *
+                        smooth((r->fy + .55f) * 2) * (1 - r->fold) * (1 - r->dizzy);
         for (int i = 0; i < 3 && profile > 0; i++) {
-            Point a = lerp(r->hip, r->chest, .13f + i * .25f);
+            Point a = lerp(r->hip, r->chest, .01f + i * .21f);
             Point b = {a.x - 1.2f * r->fx, a.y - 3 + i % 2 * 3};
             a.y -= 11;
             stroke(&o, a, b, 2 * profile, .4f * profile, .32f, c->shade);
@@ -731,24 +797,15 @@ static void outline(Canvas *c, Rig *r, float t, int action) {
         stroke(&o, map(skull, x, -7.5f), map(skull, tip.x, tip.y), 8.4f, 1.7f, 4, c->fur);
     }
     silhouette(c, &o);
-    // Show the tail across the back and over the tucked paws.
-    if (r->fy < -.6f || r->rest > 0) {
-        float lineWidth = .68f * maxf(smooth((-r->fy - .6f) * 3), r->rest);
-        for (int pass = 0; pass < 2; pass++) {
-            for (int i = 0; i < 12; i++) {
-                float radius = 4.2f - .205f * i + (pass ? 0 : lineWidth);
-                capsule(c, r->tail[i], r->tail[i + 1], radius, radius - .205f,
-                        pass ? tail_color(c, i) : c->mark);
-            }
-        }
-    }
+    raised_tail(c, r);
     c->m = place(world, r->head.x, r->head.y, r->tilt, 1, 1);
-    if (c->pet == GINGER)
+    if (c->pet == GINGER && r->fy > -.34f)
         for (int i = -1; i <= 1; i++) {
             float x = 5.3f * i + 4.6f * r->fx;
             Point top = {x, -14.2f + 1.8f * i * i};
             Point tip = {x - 1.5f * i + 1.3f * r->fx, -5.8f - 1.3f * i * i};
-            capsule(c, top, tip, 1.85f, .55f, c->mark);
+            float turn = smooth((r->fy + .34f) * 3);
+            capsule(c, top, tip, 1.85f * turn, .55f * turn, c->mark);
         }
     face(c, r, t);
     c->m = world;
@@ -827,7 +884,7 @@ static void meow(Canvas *c, Point head, float phase) {
     line(c, 6.5f, 12.5f);
     line(c, 10, 7);
     fill(c, EDGE);
-    c->m = place(c->m, -1, 0, 0, .93f, 1);
+    c->m = place(c->m, -.5f, 0, 0, 1, 1);
     static const Point lines[][2] = {
         {{-20, 4}, {-20, -4}}, {{-20, -4}, {-16, 1}}, {{-16, 1}, {-12, -4}}, {{-12, -4}, {-12, 4}},
         {{-8, 4}, {-8, -4}},   {{-8, -4}, {-2, -4}},  {{-8, 0}, {-3, 0}},    {{-8, 4}, {-2, 4}},
@@ -836,8 +893,6 @@ static void meow(Canvas *c, Point head, float phase) {
         capsule(c, lines[i][0], lines[i][1], 1.15f, 1.15f, c->ink);
     oval(c, 4.5f, 0, 4.8f, 5.25f, c->ink);
     oval(c, 4.5f, 0, 2.6f, 3.1f, EDGE);
-    capsule(c, (Point){24.5f, -4}, (Point){24.5f, .4f}, 1.2f, 1, c->ink);
-    oval(c, 24.5f, 3.8f, 1.1f, 1.1f, c->ink);
     c->m = saved;
 }
 

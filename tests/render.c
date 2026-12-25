@@ -25,7 +25,26 @@ static void check_pupils(int pet) {
     assert(dark[0] >= 2 && dark[1] >= 2);
 }
 
+// At normal cursor size the mouth and whiskers must contrast with the fur.
+static void check_muzzle(int pet) {
+    unsigned *p = kin_preview(size, pet, IDLE, 0, 0, 1);
+    int left = 0, middle = 0, right = 0;
+    for (int y = 40; y < 44; y++) {
+        for (int x = 25; x < 47; x++) {
+            unsigned red = p[y * size + x] & 255;
+            if (pet == MIDNIGHT ? red > 100 : red < 130) {
+                left += x <= 28;
+                middle += x >= 33 && x <= 38;
+                right += x >= 43;
+            }
+        }
+    }
+    assert(left && middle && right);
+}
+
 int main(void) {
+    for (int pet = 0; pet < PET_COUNT; pet++)
+        check_muzzle(pet);
     check_pupils(GINGER);
     check_pupils(SNOW);
     for (int pet = 0; pet < PET_COUNT; pet++) {
