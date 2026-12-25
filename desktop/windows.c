@@ -1,0 +1,339 @@
+#define WIN32_LEAN_AND_MEAN
+#define _WIN32_WINNT 0x0a00
+#include <windows.h>
+#include <shellapi.h>
+#include "kin.h"
+
+enum { TRAY = WM_APP + 1, PET = 100, PAUSE = 205, QUIT, PLAY = 300, SCALE = 400, MAX_SIDE = 256 };
+static const WCHAR *names[PET_COUNT] = {L"Ginger cat", L"Midnight cat", L"Calico cat",
+                                        L"Golden dog", L"Dart dragonfly"};
+
+static const struct {
+    const WCHAR *label;
+    int action;
+} tricks[] = {{L"Call", MEOW}, {L"Spin", SPIN}, {L"Load", LOADING},
+              {L"Roll", ROLL}, {L"Purr", PURR}, {L"Stretch", STRETCH}};
+
+static const int sizes[] = {48, 72, 108};
+static int scale = 1;
+static NOTIFYICONDATAW tray;
+static UINT restart;
+static BOOL paused, modern_tray;
+static int pet, pending;
+static HDC canvas;
+static DWORD *bits;
+static LARGE_INTEGER frequency, previous;
+static HANDLE timer;
+static int delay;
+
+static HBITMAP bitmap(int side, DWORD **data) {
+    BITMAPINFO info = {0};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = side;
+    info.bmiHeader.biHeight = -side;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    void *pixels = NULL;
+    HBITMAP image = CreateDIBSection(NULL, &info, DIB_RGB_COLORS, &pixels, NULL, 0);
+    *data = pixels;
+    return image;
+}
+
+// UpdateLayeredWindow expects premultiplied BGRA, the core draws straight RGBA.
+static void convert(DWORD *out, int stride, const unsigned *rgba, int side) {
+    for (int y = 0; y < side; y++, out += stride) {
+        for (int x = 0; x < side; x++) {
+            unsigned c = *rgba++, a = c >> 24;
+            unsigned r = (c & 255) * a / 255;
+            unsigned g = ((c >> 8) & 255) * a / 255;
+            unsigned b = ((c >> 16) & 255) * a / 255;
+            out[x] = (a << 24) | (r << 16) | (g << 8) | b;
+        }
+    }
+}
+
+static HICON tray_icon(void) {
+    DWORD *data;
+    HBITMAP image = bitmap(48, &data);
+    if (!image)
+        return NULL;
+    convert(data, 48, kin_preview(48, GINGER, SIT, 0, 0, 0), 48);
+    BYTE mask[48 * 6] = {0};
+    ICONINFO info = {.fIcon = TRUE, .hbmColor = image, .hbmMask = CreateBitmap(48, 48, 1, 1, mask)};
+    HICON icon = info.hbmMask ? CreateIconIndirect(&info) : NULL;
+    if (info.hbmMask)
+        DeleteObject(info.hbmMask);
+    DeleteObject(image);
+    return icon;
+}
+
+static BOOL add_icon(void) {
+    if (!Shell_NotifyIconW(NIM_ADD, &tray))
+        return FALSE;
+    tray.uVersion = NOTIFYICON_VERSION_4;
+    modern_tray = Shell_NotifyIconW(NIM_SETVERSION, &tray);
+    return TRUE;
+}
+
+static void track_mouse(HWND window) {
+    RAWINPUTDEVICE mouse = {1, 2, window ? RIDEV_INPUTSINK : RIDEV_REMOVE, window};
+    // Position and held buttons still work through polling if raw input isn't available.
+    RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
+}
+
+static void stop(HWND window) {
+    paused = TRUE;
+    track_mouse(NULL);
+    pending = 0;
+    CancelWaitableTimer(timer);
+    ShowWindow(window, SW_HIDE);
+}
+
+static int buttons(void) {
+    int mask = pending;
+    pending = 0;
+    if (GetAsyncKeyState(VK_LBUTTON) < 0)
+        mask |= LEFT;
+    if (GetAsyncKeyState(VK_RBUTTON) < 0)
+        mask |= RIGHT;
+    if (GetAsyncKeyState(VK_MBUTTON) < 0)
+        mask |= MIDDLE;
+    return mask;
+}
+
+static LONG clamp(LONG x, LONG low, LONG high) { return x < low ? low : (x > high ? high : x); }
+
+static BOOL render(HWND window, POINT mouse, float dt) {
+    HMONITOR monitor = MonitorFromPoint(mouse, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO info = {.cbSize = sizeof(info)};
+    if (!GetMonitorInfoW(monitor, &info))
+        return FALSE;
+    int side = clamp(MulDiv(sizes[scale], GetDpiForWindow(window), 96), 48, MAX_SIDE);
+    kin_tick(dt, mouse.x, mouse.y, buttons(), side);
+    convert(bits, MAX_SIDE, kin_render(side), side);
+    RECT r = info.rcWork;
+    POINT pos = {clamp((LONG)kin_x() - side / 2, r.left, r.right - side),
+                 clamp((LONG)kin_y() - side / 2, r.top, r.bottom - side)};
+    POINT origin = {0};
+    SIZE size = {side, side};
+    BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    if (!UpdateLayeredWindow(window, NULL, &pos, &size, canvas, &origin, 0, &blend, ULW_ALPHA))
+        return FALSE;
+    if (!IsWindowVisible(window))
+        ShowWindow(window, SW_SHOWNOACTIVATE);
+    return TRUE;
+}
+
+static void tick(HWND window) {
+    if (paused)
+        return;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    float dt = (float)(now.QuadPart - previous.QuadPart) / frequency.QuadPart;
+    previous = now;
+
+    POINT mouse;
+    if (GetCursorPos(&mouse) && render(window, mouse, dt)) {
+        delay = kin_delay();
+    } else {
+        ShowWindow(window, SW_HIDE);
+        delay = 250;
+    }
+    QueryPerformanceCounter(&now);
+    LONGLONG spent = (now.QuadPart - previous.QuadPart) * 10000000 / frequency.QuadPart;
+    LARGE_INTEGER due = {.QuadPart = spent - delay * 10000LL};
+    if (due.QuadPart > -10000)
+        due.QuadPart = -10000;
+    if (!SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE))
+        PostQuitMessage(1);
+}
+
+static void start(HWND window) {
+    paused = FALSE;
+    track_mouse(window);
+    QueryPerformanceCounter(&previous);
+    tick(window);
+}
+
+static void show_menu(HWND window) {
+    POINT point;
+    if (!GetCursorPos(&point))
+        return;
+    HMENU menu = CreatePopupMenu();
+    if (!menu)
+        return;
+    for (int i = 0; i < PET_COUNT; ++i)
+        AppendMenuW(menu, MF_STRING, PET + i, names[i]);
+    CheckMenuRadioItem(menu, PET, PET + PET_COUNT - 1, PET + pet, MF_BYCOMMAND);
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    HMENU play = CreatePopupMenu();
+    if (play) {
+        for (int i = 0; i < (int)ARRAYSIZE(tricks); i++)
+            AppendMenuW(play, MF_STRING, PLAY + i, tricks[i].label);
+        if (!AppendMenuW(menu, MF_POPUP | (paused ? MF_GRAYED : 0), (UINT_PTR)play, L"Play"))
+            DestroyMenu(play);
+    }
+    HMENU size = CreatePopupMenu();
+    if (size) {
+        AppendMenuW(size, MF_STRING, SCALE, L"Small");
+        AppendMenuW(size, MF_STRING, SCALE + 1, L"Medium");
+        AppendMenuW(size, MF_STRING, SCALE + 2, L"Large");
+        CheckMenuRadioItem(size, SCALE, SCALE + 2, SCALE + scale, MF_BYCOMMAND);
+        if (!AppendMenuW(menu, MF_POPUP, (UINT_PTR)size, L"Size"))
+            DestroyMenu(size);
+    }
+    AppendMenuW(menu, MF_STRING, PAUSE, paused ? L"Resume" : L"Pause");
+    AppendMenuW(menu, MF_STRING, QUIT, L"Quit Pointerkin");
+    SetForegroundWindow(window);
+    int selected =
+        TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_RETURNCMD, point.x, point.y, 0, window, NULL);
+    DestroyMenu(menu);
+    PostMessageW(window, WM_NULL, 0, 0);
+    pending = 0;
+    QueryPerformanceCounter(&previous);
+    if (selected)
+        SendMessageW(window, WM_COMMAND, selected, 0);
+}
+
+static LRESULT CALLBACK procedure(HWND w, UINT message, WPARAM wp, LPARAM lp) {
+    if (restart && message == restart) {
+        if (!add_icon())
+            PostQuitMessage(1);
+        return 0;
+    }
+    switch (message) {
+    case WM_INPUT: {
+        if (paused)
+            break;
+        RAWINPUT input;
+        UINT size = sizeof(input);
+        if (GetRawInputData((HRAWINPUT)lp, RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER)) !=
+                (UINT)-1 &&
+            input.header.dwType == RIM_TYPEMOUSE) {
+            USHORT flags = input.data.mouse.usButtonFlags;
+            if (flags & RI_MOUSE_LEFT_BUTTON_DOWN)
+                pending |= LEFT;
+            if (flags & RI_MOUSE_RIGHT_BUTTON_DOWN)
+                pending |= RIGHT;
+            if (flags & RI_MOUSE_MIDDLE_BUTTON_DOWN)
+                pending |= MIDDLE;
+            if (flags & (RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL))
+                pending |= WHEEL;
+            if (delay > 16 && delay <= 100) {
+                delay = 16;
+                LARGE_INTEGER due = {.QuadPart = -1};
+                if (!SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE))
+                    PostQuitMessage(1);
+            }
+        }
+        break;
+    }
+    case TRAY:
+        if (modern_tray ? (LOWORD(lp) == NIN_SELECT || LOWORD(lp) == NIN_KEYSELECT ||
+                           LOWORD(lp) == WM_CONTEXTMENU)
+                        : (lp == WM_LBUTTONUP || lp == WM_RBUTTONUP))
+            show_menu(w);
+        return 0;
+    case WM_COMMAND: {
+        int id = LOWORD(wp);
+        if (id == QUIT)
+            PostQuitMessage(0);
+        if (id >= SCALE && id < SCALE + (int)ARRAYSIZE(sizes))
+            scale = id - SCALE;
+        if (!paused && id >= PLAY && id < PLAY + (int)ARRAYSIZE(tricks))
+            kin_play(tricks[id - PLAY].action);
+        if (id == PAUSE) {
+            if (paused)
+                start(w);
+            else
+                stop(w);
+        }
+        if (id >= PET && id < PET + PET_COUNT) {
+            pet = id - PET;
+            kin_pet(pet);
+        }
+        return 0;
+    }
+    case WM_DESTROY:
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(w, message, wp, lp);
+}
+
+static int run(HWND window) {
+    start(window);
+    for (;;) {
+        DWORD event =
+            MsgWaitForMultipleObjectsEx(1, &timer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        if (event == WAIT_FAILED)
+            return 1;
+        if (event == WAIT_OBJECT_0)
+            tick(window);
+        MSG msg;
+        while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT)
+                return (int)msg.wParam;
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+}
+
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE old, LPSTR args, int show) {
+    (void)old;
+    (void)args;
+    (void)show;
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    HANDLE single = CreateMutexW(NULL, FALSE, L"Local\\Pointerkin");
+    if (!single)
+        return 1;
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(single);
+        return 0;
+    }
+    int status = 1;
+    WNDCLASSW klass = {
+        .hInstance = instance, .lpfnWndProc = procedure, .lpszClassName = L"Pointerkin"};
+    DWORD style =
+        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_LAYERED;
+    HWND window = NULL;
+    if (RegisterClassW(&klass))
+        window = CreateWindowExW(style, klass.lpszClassName, L"Pointerkin", WS_POPUP, 0, 0, 1, 1,
+                                 NULL, NULL, instance, NULL);
+    restart = RegisterWindowMessageW(L"TaskbarCreated");
+    canvas = CreateCompatibleDC(NULL);
+    HBITMAP image = bitmap(MAX_SIDE, &bits);
+    // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION is absent from older MinGW headers.
+    timer = CreateWaitableTimerExW(NULL, NULL, 0x2, TIMER_ALL_ACCESS);
+    if (!timer)
+        timer = CreateWaitableTimerW(NULL, FALSE, NULL);
+    tray = (NOTIFYICONDATAW){.cbSize = sizeof(tray),
+                             .hWnd = window,
+                             .uID = 1,
+                             .uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP,
+                             .uCallbackMessage = TRAY,
+                             .hIcon = tray_icon(),
+                             .szTip = L"Pointerkin"};
+    if (window && canvas && image && timer && tray.hIcon && QueryPerformanceFrequency(&frequency) &&
+        SelectObject(canvas, image) && add_icon()) {
+        status = run(window);
+        stop(window);
+        Shell_NotifyIconW(NIM_DELETE, &tray);
+    }
+    if (tray.hIcon)
+        DestroyIcon(tray.hIcon);
+    if (window && IsWindow(window))
+        DestroyWindow(window);
+    if (timer)
+        CloseHandle(timer);
+    if (canvas)
+        DeleteDC(canvas);
+    if (image)
+        DeleteObject(image);
+    CloseHandle(single);
+    if (status)
+        MessageBoxW(NULL, L"Could not start the desktop overlay or tray icon.", L"Pointerkin",
+                    MB_OK | MB_ICONERROR);
+    return status;
+}

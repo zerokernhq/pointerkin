@@ -1,0 +1,281 @@
+#import <Cocoa/Cocoa.h>
+#include "kin.h"
+
+static const int sizes[] = {48, 72, 108};
+static const int tricks[] = {MEOW, SPIN, LOADING, ROLL, PURR, STRETCH};
+
+static NSBitmapImageRep *bitmap(int side) {
+    return [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+                                                   pixelsWide:side
+                                                   pixelsHigh:side
+                                                bitsPerSample:8
+                                              samplesPerPixel:4
+                                                     hasAlpha:YES
+                                                     isPlanar:NO
+                                               colorSpaceName:NSDeviceRGBColorSpace
+                                                 bitmapFormat:NSBitmapFormatAlphaNonpremultiplied
+                                                  bytesPerRow:side * 4
+                                                 bitsPerPixel:32];
+}
+
+@interface PetView : NSView
+@end
+
+@implementation PetView {
+    NSBitmapImageRep *image;
+}
+- (void)drawRect:(NSRect)rect {
+    (void)rect;
+    int side = MIN(512, (int)round(NSWidth(self.bounds) * self.window.backingScaleFactor));
+    if (image.pixelsWide != side)
+        image = bitmap(side);
+    if (!image.bitmapData)
+        return;
+    memcpy(image.bitmapData, kin_render(side), side * side * 4);
+    [image drawInRect:self.bounds
+              fromRect:NSZeroRect
+             operation:NSCompositingOperationCopy
+              fraction:1
+        respectFlipped:NO
+                 hints:nil];
+}
+@end
+
+@interface Companion : NSObject <NSApplicationDelegate>
+@end
+
+@implementation Companion {
+    NSPanel *panel;
+    NSStatusItem *status;
+    NSTimer *timer;
+    id monitor;
+    NSTimeInterval previous;
+    int delay, pending;
+    NSInteger pet, scale;
+    NSMenuItem *play;
+    BOOL paused, asleep;
+}
+
+- (void)schedule:(int)milliseconds {
+    if (timer && delay == milliseconds)
+        return;
+    delay = milliseconds;
+    [timer invalidate];
+    timer = [NSTimer scheduledTimerWithTimeInterval:delay / 1000.0
+                                             target:self
+                                           selector:@selector(tick:)
+                                           userInfo:nil
+                                            repeats:YES];
+    timer.tolerance = delay > 16 ? 0.004 : 0;
+}
+
+- (void)tick:(NSTimer *)sender {
+    (void)sender;
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    NSPoint mouse = NSEvent.mouseLocation;
+    int held = (int)NSEvent.pressedMouseButtons & (LEFT | RIGHT | MIDDLE);
+    // AppKit screen coordinates increase upwards. The shared engine uses y down.
+    int side = sizes[scale];
+    kin_tick(now - previous, mouse.x, -mouse.y, held | pending, side);
+    previous = now;
+    pending = 0;
+
+    NSPoint origin = NSMakePoint(round(kin_x() - side / 2), round(-kin_y() - side / 2));
+    for (NSScreen *screen in NSScreen.screens) {
+        if (!NSPointInRect(mouse, screen.frame))
+            continue;
+        NSRect bounds = screen.visibleFrame;
+        origin.x = MAX(NSMinX(bounds), MIN(origin.x, NSMaxX(bounds) - side));
+        origin.y = MAX(NSMinY(bounds), MIN(origin.y, NSMaxY(bounds) - side));
+        break;
+    }
+    if (!NSEqualPoints(origin, panel.frame.origin))
+        [panel setFrameOrigin:origin];
+    panel.contentView.needsDisplay = YES;
+    [self schedule:kin_delay()];
+}
+
+- (void)handleMouse:(NSEvent *)event {
+    if (!timer)
+        return;
+    switch (event.type) {
+    case NSEventTypeLeftMouseDown:
+        pending |= LEFT;
+        break;
+    case NSEventTypeRightMouseDown:
+        pending |= RIGHT;
+        break;
+    case NSEventTypeOtherMouseDown:
+        if (event.buttonNumber == 2)
+            pending |= MIDDLE;
+        break;
+    case NSEventTypeScrollWheel:
+        pending |= WHEEL;
+        break;
+    default:
+        break;
+    }
+    if (delay > 16) {
+        [self schedule:16];
+        timer.fireDate = NSDate.date;
+    }
+}
+
+- (void)stop {
+    [timer invalidate];
+    timer = nil;
+    if (monitor)
+        [NSEvent removeMonitor:monitor];
+    monitor = nil;
+    pending = 0;
+    [panel orderOut:nil];
+}
+
+- (void)resume {
+    if (paused || asleep || timer)
+        return;
+    NSEventMask events = NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown |
+                         NSEventMaskOtherMouseDown | NSEventMaskScrollWheel | NSEventMaskMouseMoved;
+    __weak Companion *owner = self;
+    monitor = [NSEvent addGlobalMonitorForEventsMatchingMask:events
+                                                     handler:^(NSEvent *event) {
+                                                       [owner handleMouse:event];
+                                                     }];
+    previous = NSProcessInfo.processInfo.systemUptime;
+    [self tick:nil];
+    [panel orderFrontRegardless];
+}
+
+- (void)screenChanged:(NSNotification *)note {
+    asleep = [note.name isEqualToString:NSWorkspaceScreensDidSleepNotification];
+    if (asleep)
+        [self stop];
+    else
+        [self resume];
+}
+
+- (void)choose:(NSMenuItem *)item {
+    [item.menu itemAtIndex:pet].state = NSControlStateValueOff;
+    pet = item.tag;
+    item.state = NSControlStateValueOn;
+    kin_pet((int)pet);
+}
+
+- (void)resize:(NSMenuItem *)item {
+    [item.menu itemAtIndex:scale].state = NSControlStateValueOff;
+    scale = item.tag;
+    item.state = NSControlStateValueOn;
+    [panel setContentSize:NSMakeSize(sizes[scale], sizes[scale])];
+}
+
+- (void)performTrick:(NSMenuItem *)item {
+    previous = NSProcessInfo.processInfo.systemUptime;
+    pending = 0;
+    kin_play(tricks[item.tag]);
+}
+
+- (void)toggle:(NSMenuItem *)item {
+    paused = !paused;
+    item.title = paused ? @"Resume" : @"Pause";
+    play.enabled = !paused;
+    if (paused)
+        [self stop];
+    else
+        [self resume];
+}
+
+- (NSMenu *)choices:(NSArray<NSString *> *)labels action:(SEL)action selected:(NSInteger)index {
+    NSMenu *choices = [[NSMenu alloc] initWithTitle:@""];
+    for (NSInteger i = 0; i < (NSInteger)labels.count; i++) {
+        NSMenuItem *item = [choices addItemWithTitle:labels[i] action:action keyEquivalent:@""];
+        item.target = self;
+        item.tag = i;
+        if (i == index)
+            item.state = NSControlStateValueOn;
+    }
+    return choices;
+}
+
+- (void)setupMenu {
+    status = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+    NSBitmapImageRep *icon = bitmap(36);
+    if (icon.bitmapData) {
+        memcpy(icon.bitmapData, kin_preview(36, GINGER, SIT, 0, 0, 0), 36 * 36 * 4);
+        NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(18, 18)];
+        [image addRepresentation:icon];
+        status.button.image = image;
+    } else {
+        status.button.title = @"P";
+    }
+    status.button.toolTip = @"Pointerkin";
+    NSArray *names =
+        @[ @"Ginger cat", @"Midnight cat", @"Calico cat", @"Golden dog", @"Dart dragonfly" ];
+    NSMenu *menu = [self choices:names action:@selector(choose:) selected:pet];
+    menu.autoenablesItems = NO;
+    [menu addItem:NSMenuItem.separatorItem];
+
+    play = [menu addItemWithTitle:@"Play" action:NULL keyEquivalent:@""];
+    play.submenu = [self choices:@[ @"Call", @"Spin", @"Load", @"Roll", @"Purr", @"Stretch" ]
+                          action:@selector(performTrick:)
+                        selected:-1];
+    NSMenuItem *size = [menu addItemWithTitle:@"Size" action:NULL keyEquivalent:@""];
+    size.submenu = [self choices:@[ @"Small", @"Medium", @"Large" ]
+                          action:@selector(resize:)
+                        selected:scale];
+    [menu addItemWithTitle:@"Pause" action:@selector(toggle:) keyEquivalent:@""].target = self;
+    [menu addItemWithTitle:@"Quit Pointerkin" action:@selector(terminate:) keyEquivalent:@"q"]
+        .target = NSApp;
+    status.menu = menu;
+}
+
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    (void)note;
+    scale = 1;
+    NSRect frame = NSMakeRect(0, 0, sizes[scale], sizes[scale]);
+    panel = [[NSPanel alloc]
+        initWithContentRect:frame
+                  styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                    backing:NSBackingStoreBuffered
+                      defer:NO];
+    panel.contentView = [[PetView alloc] initWithFrame:frame];
+    panel.opaque = NO;
+    panel.backgroundColor = NSColor.clearColor;
+    panel.hasShadow = NO;
+    panel.ignoresMouseEvents = YES;
+    panel.hidesOnDeactivate = NO;
+    panel.level = NSFloatingWindowLevel;
+    panel.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces |
+                               NSWindowCollectionBehaviorFullScreenAuxiliary |
+                               NSWindowCollectionBehaviorIgnoresCycle;
+    panel.animationBehavior = NSWindowAnimationBehaviorNone;
+    [self setupMenu];
+    NSNotificationCenter *center = NSWorkspace.sharedWorkspace.notificationCenter;
+    [center addObserver:self
+               selector:@selector(screenChanged:)
+                   name:NSWorkspaceScreensDidSleepNotification
+                 object:nil];
+    [center addObserver:self
+               selector:@selector(screenChanged:)
+                   name:NSWorkspaceScreensDidWakeNotification
+                 object:nil];
+    [self resume];
+}
+
+- (void)applicationWillTerminate:(NSNotification *)note {
+    (void)note;
+    [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:self];
+    [self stop];
+    [NSStatusBar.systemStatusBar removeStatusItem:status];
+}
+@end
+
+int main(void) {
+    @autoreleasepool {
+        NSApplication *app = NSApplication.sharedApplication;
+        [app setActivationPolicy:NSApplicationActivationPolicyAccessory];
+        __attribute__((objc_precise_lifetime)) Companion *delegate = [Companion new];
+        app.delegate = delegate;
+        [app run];
+    }
+    return 0;
+}
