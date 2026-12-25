@@ -8,7 +8,7 @@ CORE = core/kin.c core/art.c core/sound.c
 ENGINE = $(CORE) core/kin.h
 EXPORTS = kin_sound kin_roll_sign kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_phase kin_time kin_facing kin_look kin_frames kin_duration kin_render kin_preview
 
-.PHONY: all linux windows macos web test test-macos serve
+.PHONY: all linux windows macos dmg web test test-macos serve
 all: linux web
 linux: build/pointerkin
 windows: build/pointerkin.exe
@@ -36,13 +36,23 @@ build/Pointerkin.app/Contents/MacOS/Pointerkin: $(ENGINE) desktop/macos.m deskto
 	cp web/logo.png build/Pointerkin.app/Contents/Resources/Pointerkin.png
 	$(CC) $(FLAGS) -fobjc-arc -mmacosx-version-min=11.0 -arch arm64 -arch x86_64 $(CORE) desktop/macos.m -o $@ -framework Cocoa -framework CoreGraphics -framework CoreAudio
 
+dmg: macos
+	set -e; stage=$$(mktemp -d build/dmg.XXXXXX); \
+	trap 'rm -rf "$$stage"' EXIT; \
+	ditto build/Pointerkin.app "$$stage/Pointerkin.app"; \
+	cp LICENSE "$$stage/"; \
+	ln -s /Applications "$$stage/Applications"; \
+	hdiutil create -srcfolder "$$stage" -volname Pointerkin -format UDZO -ov -o build/pointerkin-macos-universal.dmg
+	hdiutil verify build/pointerkin-macos-universal.dmg
+	cd build && shasum -a 256 pointerkin-macos-universal.dmg > SHA256SUMS
+
 web/kin.wasm: $(ENGINE)
 	$(WASM_CC) $(FLAGS) --target=wasm32 -ffreestanding -nostdlib -Oz $(CORE) \
 		-Wl,--no-entry -Wl,--strip-all -Wl,--export-memory $(addprefix -Wl$(comma)--export=,$(EXPORTS)) -o $@
 
 comma := ,
 serve: web
-	python3 -m http.server 8080 --bind 127.0.0.1 --directory web
+	python3 tools/serve.py
 
 test: build/behavior build/render
 	./build/behavior

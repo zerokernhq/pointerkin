@@ -148,14 +148,14 @@ footer a:not(.brand):hover {
 .btn.primary {
   background: var(--sun);
 }
-.btn.source {
+.btn.downloads {
   font-size: 15px;
   padding: 0 19px;
   min-height: 44px;
   box-shadow: none;
   background: transparent;
 }
-.btn.source svg {
+.btn.downloads svg {
   width: 18px;
 }
 #menu {
@@ -225,7 +225,18 @@ h1 svg {
   margin: 30px 0;
 }
 .actions {
-  gap: 14px;
+  gap: 10px;
+}
+.actions .btn {
+  padding-inline: clamp(12px, 1.45vw, 24px);
+  gap: 7px;
+}
+#total {
+  display: inline-block;
+  margin-left: 12px;
+  padding-left: 12px;
+  border-left: 1px solid #ad9982;
+  font-variant-numeric: tabular-nums;
 }
 .intro .platforms {
   font-size: 14px;
@@ -345,17 +356,42 @@ details[open]::details-content {
   overflow: hidden;
 }
 .conditions {
-  display: flex;
-  justify-content: space-evenly;
-  gap: 24px;
-  padding: 12px 0 22px;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: clamp(20px, 5vw, 74px);
+  padding: 16px 0 30px;
   font-size: 15px;
-  line-height: 1.65;
+  line-height: 1.45;
 }
-.conditions dt {
+.conditions table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.conditions th {
+  font-weight: 600;
+}
+.conditions tr:not(:last-child),
+.conditions thead {
+  border-bottom: 1px solid #d7bd85;
+}
+.conditions :is(th, td) {
+  padding: 6px 0 6px 9px;
+  white-space: nowrap;
+}
+.conditions tr :first-child {
+  padding-left: 0;
+  text-align: left;
+  white-space: normal;
+}
+.conditions thead th,
+.conditions strong {
   font-weight: 800;
   color: var(--ink);
-  margin-bottom: 4px;
+}
+.conditions p {
+  margin-top: 10px;
 }
 #faq {
   display: grid;
@@ -438,8 +474,8 @@ footer .brand {
     padding-inline: 19px;
     min-height: 52px;
   }
-  .actions {
-    gap: 12px;
+  .actions .btn {
+    font-size: 15px;
   }
   .metrics svg {
     width: 48px;
@@ -474,8 +510,16 @@ footer .brand {
     padding-inline: 14px;
     gap: 7px;
   }
-  .btn.source {
+  .btn.downloads {
     padding-inline: 13px;
+  }
+  .actions .btn {
+    font-size: 14px;
+    gap: 5px;
+    padding-inline: 10px;
+  }
+  .actions .btn svg {
+    width: 17px;
   }
   .metrics svg {
     width: 42px;
@@ -531,10 +575,10 @@ footer .brand {
   .top nav a {
     padding: 13px;
   }
-  .source {
+  .downloads {
     margin-left: auto;
   }
-  .btn.source {
+  .btn.downloads {
     font-size: 13px;
   }
   .hero {
@@ -595,8 +639,8 @@ footer .brand {
     margin-top: 13px;
   }
   .conditions {
-    flex-direction: column;
-    width: fit-content;
+    grid-template-columns: 1fr;
+    width: min(100%, 440px);
     margin-inline: auto;
     font-size: 14px;
     gap: 16px;
@@ -622,9 +666,21 @@ footer .brand {
     width: 100%;
   }
 }
-@media (max-width: 420px) {
+@media (max-width: 440px) {
   .actions {
-    gap: 9px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .actions .btn {
+    font-size: 15px;
+  }
+  .actions a[href="#playground"] {
+    grid-column: 1 / -1;
+  }
+  #total {
+    padding-left: 8px;
+    margin-left: 8px;
   }
   .btn {
     padding: 0 13px;
@@ -650,10 +706,10 @@ footer .brand {
     gap: 5px;
     padding: 0 10px;
   }
-  .source svg {
+  .downloads svg {
     display: none;
   }
-  .btn.source {
+  .btn.downloads {
     font-size: 12px;
     padding: 0 9px;
   }
@@ -772,7 +828,7 @@ canvas {
   top: var(--top);
   left: 50%;
   transform: translateX(-50%);
-  width: min(360px, 100%);
+  width: min(590px, 100%);
 }
 #pets {
   justify-content: center;
@@ -787,12 +843,13 @@ canvas {
 }
 #pets button {
   display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
   height: 44px;
   border-radius: 40px;
-  padding: 0 14px 0 4px;
-  font-size: 15px;
+  padding: 0 12px 0 2px;
+  font-size: 14px;
 }
 #pets canvas {
   width: 44px;
@@ -805,6 +862,8 @@ canvas {
 #settings-panel {
   position: absolute;
   inset: 0;
+  max-width: 400px;
+  margin: auto;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -836,34 +895,53 @@ canvas {
   width: 100%;
   max-width: 1590px;
   margin: 0 auto;
+  container-type: inline-size;
 }
 #quick {
-  width: 100%;
-  padding: 6px;
   justify-content: center;
-  background: var(--paper);
-  border: var(--line);
-  border-radius: 30px;
-  box-shadow: 0 3px var(--ink);
 }
 #quick button {
   display: grid;
+  grid-template-columns: 100%;
   align-content: center;
   justify-items: center;
-  gap: 1px;
+  gap: 3px;
   width: calc(100% / 15);
-  padding: 2px 0 9px;
-  font-size: clamp(12px, 0.95vw, 15px);
-  font-weight: 700;
-  white-space: nowrap;
+  padding: 2px 0 6px;
+  font-size: clamp(12px, 0.97cqi, 14px);
+  font-weight: 650;
+  text-wrap: balance;
   border-radius: 22px;
   transition: background-color 150ms;
 }
 #quick canvas {
-  width: clamp(62px, 5.2vw, 88px);
+  grid-area: 1 / 1;
+  z-index: 1;
+  width: min(100%, clamp(62px, 5.2vw, 88px));
 }
-#quick button[data-active] {
-  background: #ffe29a;
+#quick button[data-active]::before {
+  content: "";
+  grid-area: 1 / 1;
+  align-self: end;
+  width: min(80%, 74px);
+  height: 23%;
+  margin-bottom: 2px;
+  border-radius: 50%;
+  background: var(--sun);
+}
+/* Wheel input belongs to page scrolling until the playground fills the screen */
+#quick .touch,
+#playground:target .roll,
+#playground:not(:target) .wheel {
+  display: none;
+}
+@media (pointer: coarse) {
+  #quick .mouse {
+    display: none;
+  }
+  #quick .touch {
+    display: block;
+  }
 }
 @media (hover: hover) {
   #quick button:hover,
@@ -874,7 +952,7 @@ canvas {
     background-color: #fff0c9;
   }
 }
-@media (max-width: 1270px) {
+@container (max-width: 1200px) {
   #quick {
     flex-wrap: wrap;
   }
@@ -885,6 +963,24 @@ canvas {
   }
   #quick canvas {
     width: 57px;
+  }
+}
+@media (max-width: 1020px) {
+  #picker {
+    width: min(416px, 100%);
+  }
+  #pets button {
+    flex-direction: column;
+    padding: 0;
+    font-size: 12px;
+    line-height: 1.2;
+    height: 59px;
+  }
+  #pets canvas {
+    width: 40px;
+  }
+  #pets {
+    border-radius: 26px;
   }
 }
 @media (max-width: 850px) {
@@ -902,10 +998,6 @@ canvas {
     align-self: center;
     margin: 0 0 14px;
   }
-  #pets button {
-    font-size: 14px;
-    padding: 0 12px 0 2px;
-  }
   #quick button {
     font-size: 12px;
   }
@@ -921,15 +1013,10 @@ canvas {
     --top: max(12px, env(safe-area-inset-top));
     padding-bottom: max(13px, env(safe-area-inset-bottom));
   }
-  #quick {
-    padding: 4px;
-    border-radius: 24px;
-  }
   #quick button {
     width: 20%;
-    padding: 2px 0 5px;
+    padding: 1px 4px 3px;
     border-radius: 18px;
-    line-height: 1.25;
   }
   #quick canvas {
     width: clamp(50px, min(15vw, 7svh), 65px);
@@ -938,9 +1025,10 @@ canvas {
     font-size: 13px;
   }
 }
-@media (max-width: 400px) {
-  .suffix {
-    display: none;
+@media (max-width: 728px) {
+  #quick button {
+    grid-template-rows: auto 2.5em;
+    line-height: 1.25;
   }
 }
 @media (max-width: 375px) {
@@ -949,14 +1037,11 @@ canvas {
     letter-spacing: -0.03em;
   }
   #pets button {
-    font-size: 13px;
-    padding-right: 6px;
+    font-size: 11px;
+    height: 52px;
   }
   #pets canvas {
     width: 35px;
-  }
-  #quick button {
-    font-size: 12px;
   }
   #quick canvas {
     width: 46px;
@@ -970,10 +1055,16 @@ canvas {
   }
   #playground:target #picker {
     position: absolute;
+    width: min(44vw, 500px);
     top: var(--top);
     left: 50%;
     transform: translateX(-50%);
     margin: 0;
+  }
+  #playground:target #pets button {
+    font-size: 0;
+    padding: 0;
+    height: 44px;
   }
   #playground:target #quick {
     flex-wrap: nowrap;
@@ -986,7 +1077,8 @@ canvas {
     overscroll-behavior-x: contain;
   }
   #playground:target #quick button {
-    flex: 1 0 67px;
+    flex: 1 0 79px;
+    grid-template-rows: auto auto;
     scroll-snap-align: start;
     padding: 0 0 4px;
     font-size: 11px;
@@ -996,11 +1088,6 @@ canvas {
   }
 }
 @media (max-height: 540px) and (max-width: 680px) {
-  #playground:target #pets button {
-    width: 45px;
-    padding: 0;
-    font-size: 0;
-  }
   #playground:target .return {
     width: 52px;
     padding: 0;
@@ -1010,7 +1097,7 @@ canvas {
   }
   #playground:target #picker {
     left: calc(50% - 42px);
-    width: 151px;
+    width: min(284px, 100vw - 238px);
   }
   #playground:target #settings-panel {
     padding: 2px 8px;
@@ -1026,12 +1113,13 @@ canvas {
     height: 26px;
   }
 }
-@media (max-height: 540px) and (max-width: 382px) {
+@media (max-height: 540px) and (max-width: 510px) {
   #playground:target #picker {
     position: relative;
     left: auto;
     top: auto;
     transform: none;
+    width: min(284px, 100%);
     margin-bottom: 8px;
   }
   #playground:target #quick canvas {
@@ -1086,6 +1174,12 @@ dialog p {
   font-size: 14px;
   margin-bottom: 0;
   color: #74412d;
+}
+dialog[data-guide] #builds > :is(a, #mac-note) {
+  display: none;
+}
+.install code {
+  font-size: 0.88em;
 }
 .install summary {
   font-size: 15px;

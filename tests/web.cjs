@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { readFileSync, statSync } = require("node:fs");
+const { createHash } = require("node:crypto");
 const { join } = require("node:path");
 
 const web = join(__dirname, "..", "web");
@@ -13,6 +14,22 @@ const assets = [
 ];
 for (const [, file] of assets) assert(statSync(join(web, file)).size > 0, file);
 
+// Check what the public buttons deliver, including the platform format.
+const manifest = read("downloads/SHA256SUMS").trim().split("\n");
+for (const [file, magic] of [
+  ["pointerkin-windows-x64.exe", "4d5a"],
+  ["pointerkin-linux-x64", "7f454c46"],
+]) {
+  assert(
+    assets.some(([, url]) => url === "./downloads/" + file),
+    file,
+  );
+  const bytes = readFileSync(join(web, "downloads", file));
+  assert(bytes.toString("hex", 0, magic.length / 2) === magic);
+  const hash = createHash("sha256").update(bytes).digest("hex");
+  assert(manifest.includes(hash + "  " + file));
+}
+
 const wasm = new WebAssembly.Module(readFileSync(join(web, "kin.wasm")));
 const engine = new WebAssembly.Instance(wasm).exports;
 for (const [, name] of read("app.js").matchAll(/engine\.(kin_\w+)/g))
@@ -20,8 +37,13 @@ for (const [, name] of read("app.js").matchAll(/engine\.(kin_\w+)/g))
 
 const size = 72;
 engine.kin_tick(1 / 60, 0, 0, 0, size);
-for (const [, pet] of html.matchAll(/data-pet="(\d+)"/g)) {
-  engine.kin_pet(Number(pet));
+const pets = [...html.matchAll(/data-pet="(\d+)"/g)].map((m) => Number(m[1]));
+assert.deepEqual(
+  pets.toSorted((a, b) => a - b),
+  [0, 1, 2, 3, 4, 5],
+);
+for (const pet of pets) {
+  engine.kin_pet(pet);
   for (const [, action] of html.matchAll(/data-act="(\d+)"/g)) {
     engine.kin_play(Number(action));
     engine.kin_tick(1 / 60, 0, 0, 0, size);

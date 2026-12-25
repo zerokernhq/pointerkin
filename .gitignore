@@ -3,6 +3,7 @@
 /web/kin.wasm
 /web/downloads/
 node_modules/
+__pycache__/
 *.o
 *.obj
 *.pdb

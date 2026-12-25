@@ -1,12 +1,10 @@
 """Build and package a clean checkout for the static site on x64 Linux."""
 
-import gzip
 import hashlib
 from pathlib import Path
+import shutil
 import subprocess
-import tarfile
 import tempfile
-import zipfile
 
 root = Path(__file__).resolve().parent.parent
 binary = root / "build" / "pointerkin"
@@ -32,41 +30,30 @@ def check_builds():
 
 
 def package(stage):
-    windows = stage / "pointerkin-windows-x64.zip"
-    linux = stage / "pointerkin-linux-x64.tar.gz"
-    source = stage / "pointerkin-source.zip"
-    subprocess.run(
-        ["git", "archive", "--format=zip", "--prefix=pointerkin/", "-o", source, "HEAD"],
-        cwd=root,
-        check=True,
-    )
-    with zipfile.ZipFile(windows, "w") as archive:
-        for path in [exe, root / "LICENSE"]:
-            info = zipfile.ZipInfo(path.name)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(info, path.read_bytes())
-
-    with gzip.GzipFile(linux, "wb", mtime=0) as stream, tarfile.open(
-        mode="w", fileobj=stream
-    ) as archive:
-        for path in [binary, root / "LICENSE"]:
-            info = tarfile.TarInfo(path.name)
-            info.size = path.stat().st_size
-            info.mode = 0o755 if path == binary else 0o644
-            with path.open("rb") as data:
-                archive.addfile(info, data)
-
+    files = {
+        "pointerkin-windows-x64.exe": exe,
+        "pointerkin-linux-x64": binary,
+        "LICENSE": root / "LICENSE",
+    }
     manifest = stage / "SHA256SUMS"
-    files = (windows, linux, source)
     with manifest.open("w", encoding="ascii", newline="\n") as sums:
-        for path in files:
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            print(f"{digest}  {path.name}", file=sums)
+        for name, src in files.items():
+            shutil.copy(src, stage / name)
+            digest = hashlib.sha256((stage / name).read_bytes()).hexdigest()
+            print(f"{digest}  {name}", file=sums)
 
     out = root / "web" / "downloads"
     out.mkdir(exist_ok=True)
-    for path in (*files, manifest):
-        path.replace(out / path.name)
+    # Never serve old archives or a Mac image left over from a different build.
+    for name in (
+        "pointerkin-windows-x64.zip",
+        "pointerkin-linux-x64.tar.gz",
+        "pointerkin-source.zip",
+        "pointerkin-macos-universal.dmg",
+    ):
+        (out / name).unlink(missing_ok=True)
+    for name in (*files, manifest.name):
+        (stage / name).replace(out / name)
 
 
 if __name__ == "__main__":

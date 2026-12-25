@@ -14,7 +14,8 @@ jobs:
           sudo apt-get install -y gcc-mingw-w64-x86-64 clang-18 lld-18 libxft-dev libxext-dev libxi-dev libxrandr-dev xvfb xdotool xauth x11-utils
       - run: make test
       - run: python3 tools/package.py
-      - run: xvfb-run -a timeout 15 tests/x11.sh
+      - run: xvfb-run -a timeout 15 tests/x11.sh web/downloads/pointerkin-linux-x64
+      - run: python3 tests/downloads.py
       - run: node --check web/app.js
       - run: node tests/web.cjs
       - run: cd web/downloads && sha256sum --check SHA256SUMS
@@ -34,11 +35,10 @@ jobs:
       - name: Verify the Windows download and launch the overlay
         shell: pwsh
         run: |
-          $file = 'pointerkin-windows-x64.zip'
+          $file = 'pointerkin-windows-x64.exe'
           $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
           if ((Get-Content SHA256SUMS) -notcontains "$hash  $file") { throw 'Checksum mismatch' }
-          Expand-Archive $file -DestinationPath app
-          $app = Start-Process .\app\pointerkin.exe -PassThru
+          $app = Start-Process ".\$file" -PassThru
           try {
             for ($i = 0; $i -lt 100 -and !$app.HasExited; $i++) {
               $app.Refresh()
@@ -63,12 +63,26 @@ jobs:
           plutil -lint build/Pointerkin.app/Contents/Info.plist
           lipo build/Pointerkin.app/Contents/MacOS/Pointerkin -verify_arch arm64 x86_64
           make test-macos
-          ditto -c -k --keepParent build/Pointerkin.app build/pointerkin-macos.zip
-          shasum -a 256 build/pointerkin-macos.zip | sed 's|build/||' > build/SHA256SUMS
+          make dmg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos
           path: |
-            build/pointerkin-macos.zip
+            build/pointerkin-macos-universal.dmg
             build/SHA256SUMS
+          if-no-files-found: error
+  release-files:
+    needs: [windows, apple]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Assemble the tested downloads and verify each file
+        run: |
+          cp macos/pointerkin-macos-universal.dmg portable/
+          cat macos/SHA256SUMS >> portable/SHA256SUMS
+          cd portable && sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: portable/
           if-no-files-found: error

@@ -29,9 +29,6 @@
         <path d="m6 6 12 12M18 6 6 18" />
       </symbol>
 
-      <symbol id="code" viewBox="0 0 24 24">
-        <path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18" />
-      </symbol>
       <symbol id="back" viewBox="0 0 24 24">
         <path d="M4 12h16M11 5l-7 7 7 7" />
       </symbol>
@@ -59,9 +56,9 @@
           <a href="#performance">Performance</a>
           <a href="#faq">FAQ</a>
         </nav>
-        <a class="btn source" download href="./downloads/pointerkin-source.zip"
-          ><svg><use href="#code" /></svg>Source code</a
-        >
+        <button id="get" class="btn downloads" aria-haspopup="dialog">
+          <svg><use href="#down" /></svg>Downloads
+        </button>
         <button
           id="menu"
           aria-controls="links"
@@ -75,7 +72,7 @@
         <section class="hero wrap" aria-labelledby="headline">
           <div class="intro">
             <h1 id="headline">
-              A little cat for<br />your
+              A little friend<br />for your
               <span
                 >cursor<svg
                   viewBox="0 0 264 22"
@@ -88,18 +85,36 @@
               ></span>
             </h1>
             <p>
-              Pick a cat to follow your pointer<br />Click to play or let your
-              cat nap
+              Pick one of five cats or a fox<br />Move your pointer and watch
+              them play
             </p>
             <div class="actions">
-              <button class="btn primary" id="get">
-                <svg><use href="#down" /></svg>Download free
-              </button>
+              <a
+                class="btn primary"
+                download
+                href="./downloads/pointerkin-windows-x64.exe"
+                aria-label="Download for Windows x64"
+                data-platform="windows"
+              >
+                <svg><use href="#down" /></svg>Windows</a
+              >
+              <a
+                class="btn primary"
+                download
+                href="./downloads/pointerkin-linux-x64"
+                aria-label="Download for Linux x64 on X11"
+                data-platform="linux"
+              >
+                <svg><use href="#down" /></svg>Linux</a
+              >
               <a href="#playground" class="btn"
                 ><svg><use href="#play" /></svg>Try playground</a
               >
             </div>
-            <p class="platforms">Free and open source for Windows and Linux</p>
+            <p class="platforms">
+              Free and open source
+              <span id="total" hidden></span>
+            </p>
           </div>
           <img
             draggable="false"
@@ -108,7 +123,7 @@
             width="1344"
             height="896"
             fetchpriority="high"
-            alt="Midnight leaps for a pointer as Ginger and Snow chase behind"
+            alt="Ink leaps for a pointer as Maple and Pearl chase behind"
           />
         </section>
         <section id="performance" aria-label="Performance">
@@ -129,9 +144,9 @@
                         d="M10 22h9v13h-9zm15 0h10v13H25zm16 0h9v13h-9z"
                       />
                     </g></svg
-                  >Memory in use
+                  >RAM while moving
                 </dt>
-                <dd>6.3 <span>MiB</span></dd>
+                <dd>6.4 <span>MiB</span></dd>
               </div>
               <div>
                 <dt>
@@ -167,7 +182,7 @@
                   <svg viewBox="0 0 60 60" aria-hidden="true">
                     <path fill="#ffcb45" d="M31 5h20L35 25h16L16 56l8-23H10Z" />
                     <path d="M6 15h10M2 24h9m29 22h11m-18 7h9" /></svg
-                  >Update rate
+                  >Pointer updates
                 </dt>
                 <dd>60 <span>Hz</span></dd>
               </div>
@@ -186,37 +201,76 @@
                     </g></svg
                   >Linux download
                 </dt>
-                <dd>41 <span>KiB</span></dd>
+                <dd>86 <span>KiB</span></dd>
               </div>
             </dl>
             <details class="method">
-              <summary>Linux X11 benchmark <span>How we tested</span></summary>
+              <summary>
+                Linux X11 benchmark <span>Compare cat and fox</span>
+              </summary>
               <div class="answer">
-                <dl class="conditions">
+                <div class="conditions">
+                  <table aria-label="Pointerkin on Linux X11">
+                    <thead>
+                      <tr>
+                        <th scope="col">Measurement</th>
+                        <th scope="col">Ink</th>
+                        <th scope="col">Fern</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">Median RAM in motion</th>
+                        <td>6.39 MiB</td>
+                        <td>6.43 MiB</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">CPU asleep</th>
+                        <td>0.42%</td>
+                        <td>0.42%</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">CPU in motion</th>
+                        <td>2.75%</td>
+                        <td>2.92%</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Median response</th>
+                        <td>8.23 ms</td>
+                        <td>9.22 ms</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">95th percentile response</th>
+                        <td>15.37 ms</td>
+                        <td>16.22 ms</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Longest update gap</th>
+                        <td>19.67 ms</td>
+                        <td>18.67 ms</td>
+                      </tr>
+                    </tbody>
+                  </table>
                   <div>
-                    <dt>Setup</dt>
-                    <dd>
-                      Ubuntu 24.04 with Xvfb<br />72 px cat with sound off
-                    </dd>
+                    <strong>How we tested</strong>
+                    <p>
+                      Ubuntu 24.04 with Xvfb<br />72 px companion with sound off
+                    </p>
+                    <p>
+                      12 seconds asleep then 12 seconds of movement with clicks
+                      and scrolling<br />CPU measured against one core
+                    </p>
+                    <p>
+                      Response measures time from a simulated pointer move to
+                      the first window movement across 20 trials per companion
+                    </p>
                   </div>
-                  <div>
-                    <dt>Test</dt>
-                    <dd>
-                      12 seconds asleep<br />12 seconds moving and clicking
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>In motion</dt>
-                    <dd>
-                      2.42% of one CPU core<br />6.29 MiB median resident memory
-                    </dd>
-                  </div>
-                </dl>
+                </div>
               </div>
             </details>
           </div>
         </section>
-        <section id="playground" tabindex="-1" aria-label="Cat playground">
+        <section id="playground" tabindex="-1" aria-label="Pet playground">
           <header id="bar">
             <h2>Playground</h2>
             <a class="return" href="#home" aria-label="Back to home">
@@ -253,20 +307,53 @@
             role="group"
             aria-label="Move to walk or click to tap"
           >
-            <div id="cat" role="img" aria-label="Midnight">
+            <div id="cat" role="img" aria-label="Ink the black cat">
               <canvas id="actor"></canvas>
             </div>
           </div>
           <div id="picker">
-            <div id="pets" role="group" aria-label="Choose your cat">
-              <button data-pet="1" aria-pressed="true">
-                <canvas aria-hidden="true"></canvas>Midnight
+            <div id="pets" role="group" aria-label="Choose a companion">
+              <button
+                data-pet="1"
+                aria-pressed="true"
+                title="Ink the black cat"
+              >
+                <canvas aria-hidden="true"></canvas>Ink
               </button>
-              <button data-pet="0" aria-pressed="false">
-                <canvas aria-hidden="true"></canvas>Ginger
+              <button
+                data-pet="0"
+                aria-pressed="false"
+                title="Maple the orange tabby"
+              >
+                <canvas aria-hidden="true"></canvas>Maple
               </button>
-              <button data-pet="2" aria-pressed="false">
-                <canvas aria-hidden="true"></canvas>Snow
+              <button
+                data-pet="2"
+                aria-pressed="false"
+                title="Pearl the white cat"
+              >
+                <canvas aria-hidden="true"></canvas>Pearl
+              </button>
+              <button
+                data-pet="3"
+                aria-pressed="false"
+                title="Mist the blue grey cat"
+              >
+                <canvas aria-hidden="true"></canvas>Mist
+              </button>
+              <button
+                data-pet="4"
+                aria-pressed="false"
+                title="Chai the seal point cat"
+              >
+                <canvas aria-hidden="true"></canvas>Chai
+              </button>
+              <button
+                data-pet="5"
+                aria-pressed="false"
+                title="Fern the red fox"
+              >
+                <canvas aria-hidden="true"></canvas>Fern
               </button>
             </div>
 
@@ -287,85 +374,96 @@
               /></label>
             </div>
           </div>
-          <div id="dock" role="group" aria-label="Play an animation">
+          <div
+            id="dock"
+            role="group"
+            aria-label="Try a gesture or select a preview"
+          >
             <div id="quick">
               <button
                 data-act="1"
                 data-phase="0.54"
                 data-turn="0.82"
-                title="Move slowly"
+                title="Walk"
               >
-                <canvas aria-hidden="true"></canvas>Walk
+                <canvas aria-hidden="true"></canvas>
+                <span class="mouse">Move slowly</span>
+                <span class="touch">Drag slowly</span>
               </button>
               <button
                 data-act="2"
                 data-phase="0.29"
                 data-turn="0.99"
-                title="Move quickly"
+                title="Run"
               >
-                <canvas aria-hidden="true"></canvas>Run
+                <canvas aria-hidden="true"></canvas>
+                <span class="mouse">Move fast</span>
+                <span class="touch">Drag fast</span>
               </button>
               <button
-                aria-label="Left paw"
                 data-act="8"
                 data-phase="0.51"
                 data-turn="-0.36"
-                title="Left click or tap"
+                title="Left paw"
               >
-                <canvas aria-hidden="true"></canvas
-                ><span>Left <span class="suffix">paw</span></span>
+                <canvas aria-hidden="true"></canvas>
+                <span class="mouse">Left click</span>
+                <span class="touch">Tap</span>
               </button>
               <button
-                aria-label="Right paw"
                 data-act="9"
                 data-phase="0.51"
                 data-turn="0.36"
-                title="Right click or hold"
+                title="Right paw"
               >
-                <canvas aria-hidden="true"></canvas
-                ><span>Right <span class="suffix">paw</span></span>
+                <canvas aria-hidden="true"></canvas>
+                <span class="mouse">Right click</span>
+                <span class="touch">Long press</span>
               </button>
               <button
-                aria-label="Both paws"
                 data-act="10"
                 data-phase="0.22"
                 data-turn="0"
-                title="Middle click or three fingers"
+                title="Both paws"
               >
-                <canvas aria-hidden="true"></canvas
-                ><span>Both <span class="suffix">paws</span></span>
+                <canvas aria-hidden="true"></canvas>
+                <span class="mouse">Middle click</span>
+                <span class="touch">Three fingers</span>
               </button>
               <button
                 data-act="15"
                 data-phase="0.8"
                 data-turn="0.53"
-                title="Scroll or use two fingers"
+                title="Roll"
               >
-                <canvas aria-hidden="true"></canvas>Roll
+                <canvas aria-hidden="true"></canvas>
+                <span class="mouse wheel">Scroll</span>
+                <span class="mouse roll">Roll</span>
+                <span class="touch">Two fingers</span>
               </button>
               <button
                 data-act="14"
                 data-phase="0.41"
                 data-turn="-0.27"
-                title="Meow and adjust volume"
+                title="Play a sound and adjust the volume"
               >
-                <canvas aria-hidden="true"></canvas>Meow
+                <canvas aria-hidden="true"></canvas>Volume
               </button>
               <button
                 data-act="12"
                 data-phase="0.81"
                 data-turn="0.83"
-                title="Shake gently"
+                title="Turn with hearts"
               >
-                <canvas aria-hidden="true"></canvas>Purr
+                <canvas aria-hidden="true"></canvas>Shake gently
               </button>
               <button
                 data-act="11"
                 data-phase="0.8"
                 data-turn="0.62"
-                title="Shake quickly"
+                title="Spin and tumble"
               >
-                <canvas aria-hidden="true"></canvas>Spin
+                <canvas aria-hidden="true"></canvas>Shake hard
               </button>
               <button
                 data-act="13"
@@ -387,17 +485,17 @@
                 data-act="3"
                 data-phase="0.24"
                 data-turn="-0.46"
-                title="Rest for a moment"
+                title="Sit after four seconds"
               >
-                <canvas aria-hidden="true"></canvas>Sit
+                <canvas aria-hidden="true"></canvas>Rest
               </button>
               <button
                 data-act="5"
                 data-phase="0.99"
                 data-turn="-0.54"
-                title="Curl up and sleep"
+                title="Curl up after eight seconds"
               >
-                <canvas aria-hidden="true"></canvas>Nap
+                <canvas aria-hidden="true"></canvas>Stay still
               </button>
               <button
                 data-act="7"
@@ -405,7 +503,7 @@
                 data-turn="0.81"
                 title="Wake up and stretch"
               >
-                <canvas aria-hidden="true"></canvas>Wake
+                <canvas aria-hidden="true"></canvas>Move again
               </button>
               <button
                 data-act="0"
@@ -427,7 +525,7 @@
           <div>
             <h2>Common questions</h2>
             <a href="#playground" class="textlink"
-              >Meet the cats <svg><use href="#back" /></svg
+              >Meet the companions <svg><use href="#back" /></svg
             ></a>
           </div>
           <div>
@@ -435,38 +533,39 @@
               <summary>How do I get started</summary>
               <div class="answer">
                 <p>
-                  Download and extract the archive for your system<br />Open
-                  <code>pointerkin.exe</code> on Windows or run
-                  <code>./pointerkin</code> on Linux X11
+                  Choose Windows or Linux to download a single file<br />
+                  Open Downloads for checksums and first run steps
                 </p>
                 <p>
                   These unsigned previews come directly from Pointerkin outside
                   the Microsoft Store and Mac App Store
                 </p>
                 <p>
-                  Open Download free for checksums and first run steps<br />
                   Stop if a checksum differs or your device reports a threat
                 </p>
               </div>
             </details>
             <details>
-              <summary>How do I switch cats</summary>
+              <summary>How do I switch companions</summary>
               <div class="answer">
                 <p>
-                  Pick a cat in the playground<br />On desktop use the Windows
-                  tray icon or Linux control window to switch cats and adjust
-                  size or sound
+                  Tap a portrait in the playground<br />On desktop use the
+                  Windows tray icon or Linux control window to change companions
+                  or adjust size and sound
                 </p>
               </div>
             </details>
             <details>
-              <summary>Will the cat get in the way</summary>
+              <summary>Will my companion get in the way</summary>
               <div class="answer">
                 <p>
                   Your desktop pointer stays visible and clicks go through to
                   the app underneath
                 </p>
-                <p>In the playground the cat takes the place of your pointer</p>
+                <p>
+                  In the playground your companion takes the place of the
+                  pointer
+                </p>
               </div>
             </details>
             <details>
@@ -474,6 +573,11 @@
               <div class="answer">
                 <p>The app uses pointer movements in memory and runs offline</p>
                 <p>No tracking or saved history<br />No access to your files</p>
+                <p>
+                  The website counts app downloads without identifying
+                  visitors<br />
+                  Repeat downloads count again
+                </p>
               </div>
             </details>
             <details>
@@ -483,10 +587,7 @@
                   Use the playground on phones and tablets<br />Linux currently
                   requires X11
                 </p>
-                <p>
-                  The macOS build is available from source and still needs
-                  testing on a Mac
-                </p>
+                <p>Check Downloads for macOS availability</p>
               </div>
             </details>
           </div>
@@ -501,42 +602,49 @@
             width="156"
             height="26"
         /></a>
-        <a download href="./downloads/pointerkin-source.zip">Source code</a>
+        <a href="https://x.com/bitan_builds">Inspired by Bitan</a>
         <a download href="./downloads/SHA256SUMS">Checksums</a>
-        <span>MIT license</span>
+        <a href="./downloads/LICENSE">MIT license</a>
       </footer>
     </div>
     <dialog id="download" aria-labelledby="title">
       <button class="close" id="close" aria-label="Close downloads">
         <svg><use href="#cross" /></svg>
       </button>
-      <h2 id="title">Download Pointerkin</h2>
+      <h2 id="title">Get Pointerkin</h2>
       <div id="builds">
         <p>
-          Unsigned previews distributed outside the Microsoft Store and Mac App
-          Store
+          Preview 0.1.0<br />Unsigned builds outside the Microsoft Store and Mac
+          App Store
         </p>
-        <a download href="./downloads/pointerkin-windows-x64.zip"
-          >Windows <small>x64 ZIP</small><svg><use href="#down" /></svg
-        ></a>
-        <a download href="./downloads/pointerkin-linux-x64.tar.gz"
-          >Linux <small>x64 X11</small><svg><use href="#down" /></svg
-        ></a>
-        <a download href="./downloads/pointerkin-source.zip"
-          >Source code <small>Includes macOS build steps</small
+        <a
+          download
+          data-platform="windows"
+          href="./downloads/pointerkin-windows-x64.exe"
+          >Windows <small>x64 EXE &nbsp; 111 KiB</small
           ><svg><use href="#down" /></svg
         ></a>
+        <a
+          download
+          data-platform="linux"
+          href="./downloads/pointerkin-linux-x64"
+          >Linux <small>x64 X11 &nbsp; 86 KiB</small
+          ><svg><use href="#down" /></svg
+        ></a>
+        <a id="mac" hidden download data-platform="macos"
+          >macOS <small>Universal DMG</small><svg><use href="#down" /></svg
+        ></a>
+        <p id="mac-note">macOS download pending native testing</p>
         <p>
-          Verify your download with the<br />
+          Check the file before running it<br />
           <a download href="./downloads/SHA256SUMS">SHA-256 checksums</a>
         </p>
         <section class="install" aria-label="First run instructions">
-          <details name="install">
+          <details name="install" id="windows">
             <summary>First run on Windows</summary>
             <div class="answer">
               <p>
-                Extract the ZIP and right click <code>pointerkin.exe</code
-                ><br />
+                Right click <code>pointerkin-windows-x64.exe</code><br />
                 Choose <strong>Scan with Microsoft Defender</strong> under
                 <strong>Show more options</strong>
               </p>
@@ -550,33 +658,34 @@
                 Check the filename and select <strong>Run anyway</strong> if
                 offered
               </p>
-              <p>Use the tray icon to change cats or quit</p>
+              <p>Use the tray icon to change companions or quit</p>
             </div>
           </details>
-          <details name="install">
+          <details name="install" id="linux">
             <summary>First run on Linux</summary>
             <div class="answer">
               <p>
-                Extract the archive in an X11 session<br />Open a terminal in
-                the folder and run <code>./pointerkin</code> as your normal user
+                In an X11 session open a terminal in the download folder<br />
+                <code>chmod u+x pointerkin-linux-x64</code><br />
+                <code>./pointerkin-linux-x64</code>
               </p>
               <p>
-                Minimize the controls to keep the cat on screen<br />Press Q in
-                the control window to quit
+                Minimize the controls to keep your companion on screen<br />Press
+                Q in the control window to quit
               </p>
             </div>
           </details>
-          <details name="install">
-            <summary>Build on macOS</summary>
+          <details name="install" id="macos" hidden>
+            <summary>First run on macOS</summary>
             <div class="answer">
               <p>
-                Source only with no Apple notarization<br />Review the code and
-                use Xcode Command Line Tools to run <code>make macos</code>
+                Requires macOS 11 or later<br />Open the verified disk image and
+                copy Pointerkin to Applications
               </p>
-              <p>Open <code>build/Pointerkin.app</code></p>
               <p>
-                For an unverified developer warning on your trusted local build
-                go to <strong>System Settings</strong> then
+                This preview is not notarized<br />For an unverified developer
+                warning on a trusted build go to
+                <strong>System Settings</strong> then
                 <strong>Privacy &amp; Security</strong><br />Choose
                 <strong>Open Anyway</strong> if offered and confirm
               </p>

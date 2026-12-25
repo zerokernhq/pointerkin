@@ -378,7 +378,7 @@ function events() {
       pet = +button.dataset.pet;
       for (const other of byId("pets").children)
         other.setAttribute("aria-pressed", other === button);
-      cat.setAttribute("aria-label", button.textContent.trim());
+      cat.setAttribute("aria-label", button.title);
       engine.kin_pet(pet);
       poses();
       if (presenting) engine.kin_play(SIT);
@@ -459,12 +459,76 @@ document.addEventListener("keydown", (e) => {
     menu.focus();
   }
 });
-byId("get").onclick = () => {
-  download.showModal();
+function showDownloads(platform) {
+  if (platform) {
+    if (!download.open) download.setAttribute("data-guide", "");
+    byId(platform).open = true;
+  }
+  if (!download.open) download.showModal();
   byId("builds").scrollTop = 0;
+  if (platform) byId(platform).querySelector("summary").focus();
   if (engine) sync();
+}
+
+// The preview host counts binary responses. Never estimate downloads from clicks.
+async function updateTotal() {
+  if (location.protocol === "file:") return;
+  const total = byId("total");
+  try {
+    const response = await fetch("./downloads/count.json", {
+      cache: "no-store",
+    });
+    if (!response.ok) return;
+    const { downloads } = await response.json();
+    if (!Number.isSafeInteger(downloads) || downloads < 0) return;
+    total.textContent =
+      downloads.toLocaleString() +
+      (downloads === 1 ? " download" : " downloads");
+    total.hidden = false;
+  } catch {
+    // Offline copies and static mirrors don't have a live counter.
+    total.hidden = true;
+  }
+}
+
+// The Mac runner contributes the disk image and its digest after the launch test.
+async function checkMacBuild() {
+  if (location.protocol === "file:") return;
+  const file = "pointerkin-macos-universal.dmg";
+  try {
+    const response = await fetch("./downloads/SHA256SUMS", {
+      cache: "no-cache",
+    });
+    if (!response.ok) return;
+    const lines = (await response.text()).split(/\r?\n/);
+    if (
+      !lines.some(
+        (line) => /^[a-f0-9]{64}  /.test(line) && line.slice(66) === file,
+      )
+    )
+      return;
+    byId("mac").href = "./downloads/" + file;
+    byId("mac").hidden = byId("macos").hidden = false;
+    byId("mac-note").hidden = true;
+  } catch {
+    // The two direct downloads still work without the optional Mac manifest entry.
+  }
+}
+
+updateTotal();
+byId("get").onclick = () => {
+  showDownloads();
+  checkMacBuild();
 };
+for (const link of document.querySelectorAll("[data-platform]")) {
+  link.onclick = () => {
+    showDownloads(link.dataset.platform);
+    setTimeout(updateTotal, 1200);
+  };
+}
 download.onclose = () => {
+  download.removeAttribute("data-guide");
+  updateTotal();
   for (const item of download.querySelectorAll("details[open]"))
     item.open = false;
   if (engine) sync();
