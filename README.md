@@ -4,6 +4,7 @@
 
 <p align="center">
   <strong>Five cats and one fox for your desktop</strong><br>
+  A <a href="https://zerokernhq.tech/">ZeroKernHQ</a> product<br>
   <a href="#choose-your-build">Downloads</a> · <a href="#gestures">Gestures</a> · <a href="#performance">Performance</a> · <a href="#build-and-test">Build and test</a> · <a href="LICENSE">MIT</a>
 </p>
 
@@ -15,7 +16,7 @@ The playground draws the same poses in a browser using WebAssembly. The native a
 
 ## Choose your build
 
-In the playground site, use **Downloads** for the app, first run guide and checksums. Choose just the file for your system.
+Desktop files and `SHA256SUMS` come from [Pointerkin releases on GitHub](https://github.com/zerokernhq/pointerkin/releases). In the playground, open **Downloads** for availability and first run instructions. If no public build is available, use **Try playground** or [build from source](#build-and-test).
 
 | Platform                                   | File                         | What to expect                                   |
 | ------------------------------------------ | ---------------------------- | ------------------------------------------------ |
@@ -48,7 +49,7 @@ Click a portrait or press **1** Maple, **2** Ink, **3** Pearl, **4** Mist, **5**
 
 Choose **macOS** to see which file is available. If the release contains a tested `pointerkin-macos-universal.dmg`, open the verified disk image and drag Pointerkin to Applications.
 
-The current preview offers a local builder instead. It has not been tested on macOS. Install [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install` if needed. Verify the checksum and review the script before running it in Terminal from your download folder.
+If only `pointerkin-macos.command` is available, it builds the app locally. This route has not been tested on macOS. Install [Apple Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools) with `xcode-select --install` if needed. Verify the checksum and review the script before running it in Terminal from your download folder.
 
 ```sh
 sh pointerkin-macos.command
@@ -86,13 +87,13 @@ One Linux X11 preview run per companion on Ubuntu 24.04 x64 with Xvfb, a 72 px o
 
 | Measurement                      |      Ink |     Fern |
 | -------------------------------- | -------: | -------: |
-| Median resident memory in motion | 6.46 MiB | 6.42 MiB |
+| Median resident memory in motion | 6.37 MiB | 6.44 MiB |
 | CPU asleep                       |    0.33% |    0.50% |
-| CPU in motion                    |    2.67% |    3.17% |
-| Median response                  |  9.06 ms |  9.22 ms |
-| 95th percentile response         | 16.51 ms | 16.29 ms |
+| CPU in motion                    |    2.58% |    2.75% |
+| Median response                  |  8.98 ms |  7.93 ms |
+| 95th percentile response         | 15.56 ms | 15.67 ms |
 | Window updates in 12 seconds     |      720 |      720 |
-| Longest gap between updates      | 17.37 ms | 20.40 ms |
+| Longest gap between updates      | 19.41 ms | 19.49 ms |
 
 Response measures the time from a simulated pointer move to the first overlay window movement across 20 trials per companion. Display latency and compositor work are outside this measurement. Results vary by hardware and platform.
 
@@ -100,11 +101,9 @@ Response measures the time from a simulated pointer move to the first overlay wi
 
 Pointerkin processes pointer position, mouse buttons and wheel events in memory. The desktop app has no telemetry, network client, startup registration or saved pointer history. It does not inspect documents, window titles, clipboard contents or screenshots. Pause hides the companion and stops pointer monitoring. Quit ends the process.
 
-The playground uses local fonts, artwork and code. Pointer movement and audio stay in the browser. The preview server estimates downloads after writing a file to the connection. This count includes the Mac builder and cannot establish how many people installed the app.
+The playground uses local fonts, artwork and code. Pointer movement and audio stay in the browser. The preview server checks the latest public GitHub release at most once every five minutes. It sends no visitor details to GitHub. The total sums GitHub’s download counts for the desktop files in that release, including the Mac builder. Repeat downloads can count again. The total cannot establish how many people installed the app.
 
-Each download path gets a random first-party cookie for 30 days. A fingerprint combines the cookie, browser user agent, filename and file contents. The server keeps a total and expiring hashes in `build/downloads.sqlite3` outside the web directory. Expired hashes are removed on startup or the next download. It keeps no raw cookie values, user agents, IP addresses or access logs. Hosting providers still receive HTTP requests.
-
-Repeat downloads of the same file from the same browser normally count once in that window. Browser updates, blocked or cleared cookies and new builds can count again. Requests with Global Privacy Control or Do Not Track count individually without fingerprinting. Static and offline copies have no counter.
+Pointerkin sets no tracking cookies, stores no browser fingerprints and keeps no access logs. Hosting providers receive web requests and GitHub handles requests for release files.
 
 ## Verify a download
 
@@ -143,7 +142,7 @@ make serve
 
 Open [the playground](http://127.0.0.1:8080/#playground) or [start with Fern](http://127.0.0.1:8080/?pet=fern#playground). To share a different companion, replace `fern` with its name.
 
-For desktop downloads, first run `python3 tools/package.py` in a clean Git checkout on x64 Linux. It forces fresh builds, validates file formats and writes binaries, the Mac builder, the license and checksums to `web/downloads/`. Run `node tests/web.cjs` with Node 22 or newer to check that the packaged buttons, file signatures and renderer work together.
+To prepare local release files, run `python3 tools/package.py` in a clean Git checkout on x64 Linux. It forces fresh builds, validates file formats and writes binaries, the Mac builder, the license and checksums to `build/downloads/` outside the web root. Run `node tests/web.cjs` with Node 22 or newer to check the platform file formats, hashes, web assets and renderer.
 
 `make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC, binutils and Make, use `make windows WIN_CC=gcc WINDRES=windres`. Override `WASM_CC` to choose another Clang installation.
 
@@ -152,10 +151,10 @@ For desktop downloads, first run `python3 tools/package.py` in a clean Git check
 - Gesture timing lives in `core/kin.c`, rendering in `core/art.c` and sound in `core/sound.c`. The desktop hosts live in `desktop/` and the playground in `web/`.
 - Keep character artwork original. Test the smallest cursor size, all directions and interruptions when changing animation. For desktop changes, check click-through, pause, monitor changes and exit on the affected platform.
 - Run `make test` and the affected builds. Format C and Objective-C with clang-format and web files with Prettier. Include the tested OS, reproduction steps and relevant screenshots in a pull request.
-- The [verification workflow](.github/workflows/verify.yml) checks X11, Windows and macOS. It assembles individual files in the internal `release-files` artifact after the native jobs succeed. It does not publish releases. For distribution, copy the verified files together into `web/downloads/` and keep the license alongside them.
+- The [verification workflow](.github/workflows/verify.yml) checks X11, Windows and macOS. It assembles individual files in the internal `release-files` artifact after the native jobs succeed. It does not publish releases. For an approved release, attach the verified files individually with `LICENSE` and `SHA256SUMS` to the same GitHub release. The site only enables links for published files when the release includes checksums.
 
 ## Credits and license
 
 [Cat Cursor](https://cat-cursor-xi.vercel.app/) by [@bitan_builds](https://x.com/bitan_builds) inspired the cursor companion and the gesture guide. [Dotkin](https://github.com/Abinanthan-CG/dotkin) by [Abinanthan-CG](https://github.com/Abinanthan-CG) inspired the blue grey coat and the illustrated introduction.
 
-Pointerkin’s code and original character artwork are [MIT licensed](LICENSE). No artwork or code from either reference is bundled. The Pointerkin wordmark and landing page illustration were made with OpenAI image generation. The bundled fonts have separate licenses for [DM Sans](web/OFL-DMSans.txt) and [Fredoka](web/OFL-Fredoka.txt).
+Pointerkin’s code and original character artwork are [MIT licensed](LICENSE). No artwork or code from either reference is bundled. The Pointerkin wordmark and landing page illustration were made with OpenAI image generation. The [GitHub mark](https://brand.github.com/foundations/logo) belongs to GitHub. The bundled fonts have separate licenses for [DM Sans](web/OFL-DMSans.txt) and [Fredoka](web/OFL-Fredoka.txt).

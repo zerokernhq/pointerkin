@@ -6,26 +6,29 @@ const { join } = require("node:path");
 const web = join(__dirname, "..", "web");
 const read = (file) => readFileSync(join(web, file), "utf8");
 
-// Run against the packaged site so a missing icon, font or download fails CI.
+// Run against the packaged site so a missing icon or font fails CI.
 const html = read("index.html");
+assert(html.includes('href="https://github.com/zerokernhq/pointerkin"'));
 const assets = [
   ...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g),
   ...read("style.css").matchAll(/url\("([^"]+)"\)/g),
 ];
 for (const [, file] of assets) assert(statSync(join(web, file)).size > 0, file);
 
-// Check what the public buttons deliver, including the platform format.
-const manifest = read("downloads/SHA256SUMS").trim().split("\n");
+// Only the GitHub release can supply downloads, never the playground directory.
+assert(!assets.some(([, url]) => url.startsWith("./downloads/")));
+assert(!html.match(/href="[^"]*pointerkin-(windows|macos|linux)/));
+const packaged = join(__dirname, "..", "build", "downloads");
+const manifest = readFileSync(join(packaged, "SHA256SUMS"), "utf8")
+  .trim()
+  .split("\n");
 for (const [file, magic] of [
   ["pointerkin-windows-x64.exe", "4d5a"],
   ["pointerkin-linux-x64", "7f454c46"],
   ["pointerkin-macos.command", "23212f62696e2f7368"],
 ]) {
-  assert(
-    assets.some(([, url]) => url === "./downloads/" + file),
-    file,
-  );
-  const bytes = readFileSync(join(web, "downloads", file));
+  assert(html.includes(`data-file="${file}"`), file);
+  const bytes = readFileSync(join(packaged, file));
   assert(bytes.toString("hex", 0, magic.length / 2) === magic);
   const hash = createHash("sha256").update(bytes).digest("hex");
   assert(manifest.includes(hash + "  " + file));

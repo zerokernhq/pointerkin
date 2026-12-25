@@ -117,6 +117,16 @@ footer,
   font-size: 16px;
   font-weight: 700;
 }
+#repository {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  border-radius: 50%;
+}
+#repository:hover {
+  background: #fff0c9;
+}
 .top nav a,
 footer a:not(.brand) {
   padding: 10px 0;
@@ -245,6 +255,15 @@ h1 svg {
   font-weight: 600;
   margin: 22px 0 0;
   color: #6a6158;
+  max-width: none;
+}
+.platforms a {
+  color: var(--ink);
+  font-weight: 800;
+}
+.platforms a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 #performance {
   background: #fff0c9;
@@ -591,6 +610,10 @@ footer .brand {
   .top nav a {
     padding: 13px;
   }
+  #repository {
+    justify-content: start;
+    border-radius: 14px;
+  }
   .downloads {
     margin-left: auto;
   }
@@ -718,7 +741,6 @@ footer .brand {
     gap: 3px;
     padding: 0 3px;
   }
-  .actions .primary svg,
   .downloads svg {
     display: none;
   }
@@ -1242,7 +1264,16 @@ dialog .notice {
   font-weight: 700;
   text-decoration: underline;
 }
-.files > a {
+#availability {
+  margin: 0 0 16px;
+  color: #504236;
+}
+#try-now {
+  width: 100%;
+  min-height: 46px;
+  font-size: 16px;
+}
+.files [data-file] {
   display: grid;
   grid-template-columns: 1fr auto;
   align-items: center;
@@ -1254,14 +1285,20 @@ dialog .notice {
   font-size: 18px;
   transition: background-color 170ms;
 }
-.files > a:hover,
-.files > a:focus-visible,
+.files [aria-disabled] {
+  cursor: default;
+}
+.files [aria-disabled] svg {
+  display: none;
+}
+.files [data-file][href]:hover,
+.files [data-file]:focus-visible,
 #builds:has(#windows[open]) [data-platform="windows"],
 #builds:has(#linux[open]) [data-platform="linux"],
 #builds:has(#macos[open]) [data-platform="macos"] {
   background: #ffdf7c;
 }
-.files svg {
+.files [data-file] svg {
   grid-area: 1/2/3/3;
 }
 .files small {
@@ -1285,7 +1322,7 @@ dialog .notice {
     font-size: 21px;
     margin-bottom: 12px;
   }
-  .files > a {
+  .files [data-file] {
     margin-bottom: 6px;
     padding: 8px 14px;
     font-size: 16px;

@@ -470,88 +470,90 @@ document.addEventListener("keydown", (e) => {
     menu.focus();
   }
 });
-function showDownloads(platform, file) {
+function showDownloads(platform) {
   if (platform) byId(platform).open = true;
   if (!download.open) download.showModal();
-  const builds = byId("builds");
-  builds.scrollTop = 0;
-  if (file) {
-    file.focus({ preventScroll: true });
-    file.scrollIntoView({ block: "nearest" });
-  } else if (platform) {
-    const summary = byId(platform).querySelector("summary");
-    summary.focus({ preventScroll: true });
-    if (
-      summary.getBoundingClientRect().bottom >
-      builds.getBoundingClientRect().bottom - 72
-    )
-      summary.scrollIntoView({ block: "start" });
+  byId("builds").scrollTop = 0;
+  if (platform) {
+    const link = download.querySelector(`[data-platform="${platform}"]`);
+    if (link.href) link.focus({ preventScroll: true });
+    link.scrollIntoView({ block: "nearest" });
   }
   if (engine) sync();
 }
 
-// The preview host deduplicates completed downloads. Do not count clicks.
-async function updateTotal() {
+async function loadRelease() {
   if (location.protocol === "file:") return;
-  const total = byId("total");
   try {
-    const response = await fetch("./downloads/count.json", {
-      cache: "no-store",
-    });
+    const response = await fetch("./release.json");
     if (!response.ok) return;
-    const { downloads } = await response.json();
-    if (!Number.isSafeInteger(downloads) || downloads < 0) return;
-    total.textContent =
-      downloads.toLocaleString() +
-      (downloads === 1 ? " download" : " downloads");
-    total.hidden = false;
-  } catch {
-    // Offline copies and static mirrors don't have a live counter.
-    total.hidden = true;
-  }
-}
-
-// Prefer the native disk image only when both the manifest and the file exist.
-async function checkMacBuild() {
-  if (location.protocol === "file:") return;
-  const file = "pointerkin-macos-universal.dmg";
-  try {
-    const response = await fetch("./downloads/SHA256SUMS", {
-      cache: "no-cache",
-    });
-    if (!response.ok) return;
-    const lines = (await response.text()).split(/\r?\n/);
+    const { tag, files, downloads } = await response.json();
     if (
-      !lines.some(
-        (line) => /^[a-f0-9]{64}  /.test(line) && line.slice(66) === file,
-      )
+      typeof tag !== "string" ||
+      !/^[a-z0-9][a-z0-9._+-]{0,127}$/i.test(tag) ||
+      !files ||
+      !Number.isSafeInteger(downloads) ||
+      downloads < 0
     )
       return;
-    const url = "./downloads/" + file;
-    const disk = await fetch(url, { method: "HEAD", cache: "no-store" });
-    if (!disk.ok || disk.headers.get("content-type")?.includes("text/html"))
-      return;
-    byId("mac").href = url;
-    byId("mac").querySelector("small").textContent = "Universal DMG";
-    byId("mac-note").hidden = byId("mac-source").hidden = true;
-    byId("mac-dmg").hidden = false;
+    // Pin every file and its checksums to the same release even during an update.
+    const repo = byId("repository");
+    const version = encodeURIComponent(tag);
+    const base = repo.href + "/releases/download/" + version + "/";
+    const dmg = "pointerkin-macos-universal.dmg";
+    let available = 0;
+    for (const link of download.querySelectorAll("[data-file]")) {
+      const mac = link.id === "mac";
+      const file = mac && files[dmg] ? dmg : link.dataset.file;
+      const bytes = files[file];
+      if (!Number.isSafeInteger(bytes) || bytes <= 0) continue;
+      const label = link.querySelector("small");
+      if (mac) {
+        const native = file === dmg;
+        byId("mac-note").hidden = byId("mac-source").hidden = native;
+        byId("mac-dmg").hidden = !native;
+        label.textContent = native ? "Universal DMG" : "Build on Mac";
+      }
+      label.textContent +=
+        "\u2003" + Math.max(1, Math.round(bytes / 1024)) + " KiB";
+      link.href = base + file;
+      link.removeAttribute("aria-disabled");
+      available++;
+    }
+    if (!available) return;
+    for (const missing of download.querySelectorAll(
+      "[data-file][aria-disabled]",
+    )) {
+      missing.querySelector("small").textContent =
+        "Unavailable in this release";
+    }
+    repo.title = "Pointerkin on GitHub";
+    repo.setAttribute("aria-label", repo.title);
+    byId("availability").textContent = "Download from GitHub Releases";
+    byId("try-now").hidden = true;
+    for (const link of document.querySelectorAll(".checksums")) {
+      link.href = base + "SHA256SUMS";
+      link.hidden = false;
+    }
+    byId("license").href = repo.href + "/blob/" + version + "/LICENSE";
+    byId("license").hidden = false;
+    byId("total").textContent =
+      downloads.toLocaleString() +
+      (downloads === 1 ? " download" : " downloads");
+    byId("total").title = "GitHub downloads for the latest release";
   } catch {
-    // The local builder remains available when the disk image is unavailable.
+    // Stay playable offline without advertising an unverified download.
+    byId("availability").textContent = "Downloads unavailable right now";
   }
 }
 
-updateTotal();
-checkMacBuild();
+loadRelease();
 byId("get").onclick = () => showDownloads();
-byId("get-mac").onclick = () => showDownloads("macos", byId("mac"));
-for (const link of document.querySelectorAll("[data-platform]")) {
-  link.onclick = () => {
-    showDownloads(link.dataset.platform);
-    setTimeout(updateTotal, 1200);
-  };
+byId("try-now").onclick = () => download.close();
+for (const button of document.querySelectorAll(".actions [data-platform]")) {
+  button.onclick = () => showDownloads(button.dataset.platform);
 }
 download.onclose = () => {
-  updateTotal();
   for (const item of download.querySelectorAll("details[open]"))
     item.open = false;
   if (engine) sync();

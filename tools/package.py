@@ -1,11 +1,11 @@
-"""Build and package a clean checkout for the static site on x64 Linux."""
+"""Build and package release assets outside the web root on x64 Linux."""
 
 import base64
 import hashlib
-from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 binary = root / "build" / "pointerkin"
@@ -97,9 +97,9 @@ def package(stage):
             digest = hashlib.sha256((stage / name).read_bytes()).hexdigest()
             print(f"{digest}  {name}", file=sums)
 
-    out = root / "web" / "downloads"
+    out = root / "build" / "downloads"
     out.mkdir(exist_ok=True)
-    # Never serve old archives or a Mac image left over from a different build.
+    # Never upload old archives or a Mac image left over from a different build.
     for name in (
         "pointerkin-windows-x64.zip",
         "pointerkin-linux-x64.tar.gz",

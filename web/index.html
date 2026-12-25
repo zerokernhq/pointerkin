@@ -55,6 +55,20 @@
           <a href="#playground">Playground</a>
           <a href="#performance">Performance</a>
           <a href="#faq">FAQ</a>
+          <a
+            id="repository"
+            href="https://github.com/zerokernhq/pointerkin"
+            title="Private GitHub repository"
+            aria-label="Private Pointerkin repository on GitHub"
+          >
+            <img
+              alt=""
+              src="./github.svg"
+              draggable="false"
+              width="26"
+              height="26"
+            />
+          </a>
         </nav>
         <button id="get" class="btn downloads" aria-haspopup="dialog">
           <svg><use href="#down" /></svg>Downloads
@@ -86,39 +100,26 @@
             </h1>
             <p>Choose a companion<br />Move your pointer to play</p>
             <div class="actions">
-              <a
-                class="btn primary"
-                download
-                href="./downloads/pointerkin-windows-x64.exe"
-                aria-label="Download for Windows x64"
-                data-platform="windows"
-              >
-                <svg><use href="#down" /></svg>Windows</a
-              >
-              <a
-                class="btn primary"
-                download
-                href="./downloads/pointerkin-linux-x64"
-                aria-label="Download for Linux x64 on X11"
-                data-platform="linux"
-              >
-                <svg><use href="#down" /></svg>Linux</a
-              >
-              <button
-                id="get-mac"
-                class="btn primary"
-                aria-haspopup="dialog"
-                aria-label="macOS download options"
-              >
-                <svg><use href="#down" /></svg>macOS
-              </button>
-              <a href="#playground" class="btn"
+              <a href="#playground" class="btn primary"
                 ><svg><use href="#play" /></svg>Try playground</a
               >
+              <button
+                class="btn"
+                aria-haspopup="dialog"
+                data-platform="windows"
+              >
+                Windows
+              </button>
+              <button class="btn" aria-haspopup="dialog" data-platform="linux">
+                Linux
+              </button>
+              <button class="btn" aria-haspopup="dialog" data-platform="macos">
+                macOS
+              </button>
             </div>
             <p class="platforms">
-              Free and open source
-              <span id="total" hidden></span>
+              A <a href="https://zerokernhq.tech/">ZeroKernHQ</a> product
+              <span id="total">Private preview</span>
             </p>
           </div>
           <img
@@ -128,7 +129,7 @@
             width="1344"
             height="896"
             fetchpriority="high"
-            alt="Five cats and Fern the red fox bound after a pointer"
+            alt="Fern stretches beside five cats at play and at rest"
           />
         </section>
         <section id="performance" aria-label="Performance">
@@ -151,7 +152,7 @@
                     </g></svg
                   >RAM while moving
                 </dt>
-                <dd>6.5 <span>MiB</span></dd>
+                <dd>6.4 <span>MiB</span></dd>
               </div>
               <div>
                 <dt>
@@ -204,7 +205,7 @@
                       <path fill="#ffefc1" d="m15 11 24 12v11l7-3V20L22 8z" />
                       <path d="M11 38l10 5" />
                     </g></svg
-                  >Linux download
+                  >Linux app size
                 </dt>
                 <dd>90 <span>KiB</span></dd>
               </div>
@@ -226,8 +227,8 @@
                     <tbody>
                       <tr>
                         <th scope="row">Median RAM in motion</th>
-                        <td>6.46 MiB</td>
-                        <td>6.42 MiB</td>
+                        <td>6.37 MiB</td>
+                        <td>6.44 MiB</td>
                       </tr>
                       <tr>
                         <th scope="row">CPU asleep</th>
@@ -236,23 +237,23 @@
                       </tr>
                       <tr>
                         <th scope="row">CPU in motion</th>
-                        <td>2.67%</td>
-                        <td>3.17%</td>
+                        <td>2.58%</td>
+                        <td>2.75%</td>
                       </tr>
                       <tr>
                         <th scope="row">Median response</th>
-                        <td>9.06 ms</td>
-                        <td>9.22 ms</td>
+                        <td>8.98 ms</td>
+                        <td>7.93 ms</td>
                       </tr>
                       <tr>
                         <th scope="row">95th percentile response</th>
-                        <td>16.51 ms</td>
-                        <td>16.29 ms</td>
+                        <td>15.56 ms</td>
+                        <td>15.67 ms</td>
                       </tr>
                       <tr>
                         <th scope="row">Longest update gap</th>
-                        <td>17.37 ms</td>
-                        <td>20.40 ms</td>
+                        <td>19.41 ms</td>
+                        <td>19.49 ms</td>
                       </tr>
                     </tbody>
                   </table>
@@ -538,13 +539,12 @@
               <summary>How do I get started</summary>
               <div class="answer">
                 <p>
-                  Choose Windows or Linux for a ready to run app<br />
-                  Choose macOS for Mac build options
+                  Try the playground in your browser<br />
+                  Open Downloads to check availability for your system
                 </p>
-                <p>Open Downloads for checksums and first run steps</p>
                 <p>
-                  These unsigned previews come directly from Pointerkin outside
-                  the Microsoft Store and Mac App Store
+                  Desktop builds come from GitHub Releases outside the Microsoft
+                  Store and Mac App Store
                 </p>
                 <p>
                   Stop if a checksum differs or your device reports a threat
@@ -578,17 +578,13 @@
               <div class="answer">
                 <p>The app uses pointer movements in memory and runs offline</p>
                 <p>No tracking or saved history<br />No access to your files</p>
-                <p>The website counts each file once per browser for 30 days</p>
                 <p>
-                  The server combines a cookie unique to the download path with
-                  the browser user agent and the file contents<br />
-                  It keeps a temporary fingerprint and a total without saving IP
-                  addresses or the original browser details
+                  The site shows the latest release count from GitHub<br />
+                  Repeat downloads can count again
                 </p>
                 <p>
-                  Clearing cookies or changing browsers can count again<br />
-                  With Global Privacy Control or Do Not Track enabled we skip
-                  fingerprinting and count each download
+                  Pointerkin sets no tracking cookies and collects no browser
+                  fingerprints
                 </p>
               </div>
             </details>
@@ -614,8 +610,9 @@
             width="168"
             height="35"
         /></a>
-        <a download href="./downloads/SHA256SUMS">Checksums</a>
-        <a href="./downloads/LICENSE">MIT license</a>
+        <a href="https://zerokernhq.tech/">A ZeroKernHQ product</a>
+        <a class="checksums" hidden>Checksums</a>
+        <a id="license" hidden>MIT license</a>
       </footer>
     </div>
     <dialog id="download" aria-labelledby="title">
@@ -627,35 +624,37 @@
       </header>
       <div id="builds">
         <section class="files" aria-label="Downloads">
-          <h3>Choose your system</h3>
-          <a
-            download
-            data-platform="windows"
-            href="./downloads/pointerkin-windows-x64.exe"
-            >Windows <small>x64 EXE &nbsp; 118 KiB</small
-            ><svg><use href="#down" /></svg
-          ></a>
-          <a
-            download
-            data-platform="linux"
-            href="./downloads/pointerkin-linux-x64"
-            >Linux <small>x64 X11 &nbsp; 90 KiB</small
-            ><svg><use href="#down" /></svg
-          ></a>
-          <a
-            id="mac"
-            href="./downloads/pointerkin-macos.command"
-            download
-            data-platform="macos"
-            >macOS <small>Build on Mac &nbsp; 192 KiB</small
-            ><svg><use href="#down" /></svg
-          ></a>
-          <p id="mac-note">Mac builder requires Apple Command Line Tools</p>
-          <p>
-            <a download href="./downloads/SHA256SUMS"
-              >Download SHA-256 checksums</a
-            >
+          <h3>Desktop apps</h3>
+          <p id="availability" role="status">
+            GitHub downloads pending<br />You can play in your browser now
           </p>
+          <a
+            aria-disabled="true"
+            data-platform="windows"
+            data-file="pointerkin-windows-x64.exe"
+            >Windows <small>x64 EXE</small><svg><use href="#down" /></svg
+          ></a>
+          <a
+            aria-disabled="true"
+            data-platform="linux"
+            data-file="pointerkin-linux-x64"
+            >Linux <small>x64 X11</small><svg><use href="#down" /></svg
+          ></a>
+          <a
+            aria-disabled="true"
+            data-platform="macos"
+            data-file="pointerkin-macos.command"
+            id="mac"
+            >macOS <small>Apple silicon and Intel</small
+            ><svg><use href="#down" /></svg
+          ></a>
+          <p id="mac-note" hidden>
+            Mac builder requires Apple Command Line Tools
+          </p>
+          <p><a class="checksums" hidden>Download SHA-256 checksums</a></p>
+          <a class="btn primary" href="#playground" id="try-now"
+            ><svg><use href="#play" /></svg>Try playground</a
+          >
         </section>
         <section class="install" aria-label="First run instructions">
           <h3>First run</h3>
