@@ -356,13 +356,27 @@
               width="192"
               height="192"
               role="img"
-              aria-label="Ginger cat"
+              aria-label="Midnight cat"
+            ></canvas>
+            <canvas
+              id="model"
+              width="384"
+              height="384"
+              role="img"
+              hidden
             ></canvas>
             <span id="status">Idle</span>
+            <button id="dimension" aria-pressed="false" aria-label="3D preview">
+              Try 3D
+            </button>
             <button class="motion" id="hold" aria-label="Pause playground">
               <svg class="icon" aria-hidden="true"><use href="#pause" /></svg>
             </button>
           </div>
+          <p role="status" id="model-error" hidden>
+            3D couldn’t load. Check that WebGL 2 is enabled or keep playing in
+            2D.
+          </p>
           <div id="animations">
             <div class="tools">
               <div class="switch" role="group" aria-label="Mode">

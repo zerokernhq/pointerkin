@@ -23,6 +23,9 @@ const actions = [
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const stage = byId("stage");
 const actor = byId("actor");
+const modelCanvas = byId("model");
+const dimension = byId("dimension");
+let model;
 const frame = byId("frame");
 let pet = 0,
   clip = 0,
@@ -59,10 +62,10 @@ function preview(canvas, animal, action, time, facing, look) {
   );
 }
 
-function scene(time) {
+function scene(time, dt = 0) {
   const idle = time / engine.kin_duration(0);
-  head += (aim - head) * 0.25;
-  preview(byId("cat"), 0, 0, (idle + 0.29) % 1, 0.59 + head * 0.22, 0.74);
+  head += (aim - head) * (1 - Math.exp(-16 * dt));
+  preview(byId("cat"), 1, 0, (idle + 0.29) % 1, 0.59 + head * 0.22, 0.74);
   preview(byId("pup"), 3, 0, (idle + 0.67) % 1, -0.59 + head * 0.22, 0.74);
   const fly = byId("fly");
   preview(fly, 4, 0, (idle + 0.2) % 1, -1, 0.14);
@@ -98,6 +101,7 @@ function choosePet(index) {
   pet = index;
   select(byId("pets"), pet);
   actor.setAttribute("aria-label", pets[pet] + (pet < 3 ? " cat" : ""));
+  modelCanvas.setAttribute("aria-label", actor.getAttribute("aria-label"));
   engine.kin_pet(pet);
   byId("list").children[14].textContent = [
     "Meow",
@@ -144,7 +148,63 @@ function mode(preview) {
   drawSamples();
 }
 
-function exportSheet() {
+function loadModel() {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = window.pointerkinModelURL || "./model.bundle.js";
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.append(script);
+  });
+}
+
+async function toggleDimension() {
+  if (dimension.disabled) return;
+  dimension.disabled = true;
+  byId("model-error").hidden = true;
+  if (model) {
+    model.dispose();
+    model = undefined;
+  } else {
+    dimension.textContent = "Loading…";
+    try {
+      if (!window.Pointerkin3D) await loadModel();
+      model = window.Pointerkin3D.createModel(modelCanvas);
+    } catch {
+      byId("model-error").hidden = false;
+    }
+  }
+  dimension.disabled = false;
+  dimension.textContent = model ? "Back to 2D" : "Try 3D";
+  dimension.setAttribute("aria-pressed", Boolean(model));
+  actor.hidden = Boolean(model);
+  modelCanvas.hidden = !model;
+  drawSamples();
+  redraw();
+}
+
+function sample(canvas, animal, action, progress, angle, renderer) {
+  const facing = Math.sin(angle),
+    look = -Math.cos(angle);
+  if (!renderer) {
+    preview(canvas, animal, action, progress, facing, look);
+    return;
+  }
+  renderer.draw(
+    animal,
+    action,
+    progress,
+    progress * engine.kin_duration(action),
+    facing,
+    look,
+  );
+  if (canvas === modelCanvas) return;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(modelCanvas, 0, 0, canvas.width, canvas.height);
+}
+
+async function exportSheet() {
   const side = 128;
   const count = Number(frame.max);
   const angle = (byId("direction").selectedIndex * Math.PI) / 4;
@@ -154,12 +214,8 @@ function exportSheet() {
   const context = sheet.getContext("2d");
   const tile = document.createElement("canvas");
   tile.width = tile.height = side;
-  for (let i = 0; i < count; i++) {
-    preview(tile, pet, clip, i / count, Math.sin(angle), -Math.cos(angle));
-    context.drawImage(tile, (i % 8) * side, Math.floor(i / 8) * side);
-  }
   const name = [
-    pets[pet],
+    pets[pet] + (model ? "-3d" : ""),
     byId("list").children[clip].textContent,
     byId("direction").value,
     count,
@@ -167,6 +223,25 @@ function exportSheet() {
     .join("-")
     .toLowerCase()
     .replaceAll(" ", "-");
+  const animal = pet,
+    action = clip,
+    renderer = model;
+  const save = byId("export");
+  save.disabled = true;
+  try {
+    for (let i = 0; i < count; i++) {
+      sample(tile, animal, action, i / count, angle, renderer);
+      context.drawImage(tile, (i % 8) * side, Math.floor(i / 8) * side);
+      if (renderer && i % 4 === 3) {
+        redraw();
+        await new Promise(requestAnimationFrame);
+        if (model !== renderer) return;
+      }
+    }
+  } finally {
+    save.disabled = false;
+    if (renderer) redraw();
+  }
   sheet.toBlob((blob) => {
     if (!blob) return;
     const link = document.createElement("a");
@@ -191,24 +266,19 @@ function drawSamples() {
     button.onclick = () => step(number);
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 120;
-    preview(
-      canvas,
-      pet,
-      clip,
-      (number - 1) / count,
-      Math.sin(angle),
-      -Math.cos(angle),
-    );
+    sample(canvas, pet, clip, (number - 1) / count, angle, model);
     button.prepend(canvas);
     strip.append(button);
   }
+  if (model) redraw();
 }
 
 function position(size, cx, cy) {
   const left = Math.min(stage.clientWidth - size, Math.max(0, cx - size / 2));
   const top = Math.min(stage.clientHeight - size, Math.max(0, cy - size / 2));
-  actor.style.width = size + "px";
-  actor.style.transform = "translate(" + left + "px," + top + "px)";
+  const target = model ? modelCanvas : actor;
+  target.style.width = size + "px";
+  target.style.transform = "translate(" + left + "px," + top + "px)";
 }
 
 function redraw() {
@@ -217,11 +287,21 @@ function redraw() {
   if (byId("status").textContent !== label) byId("status").textContent = label;
   if (!previewing) {
     position(petSize(), engine.kin_x(), engine.kin_y());
-    paint(actor, engine.kin_render(actor.width));
+    if (model)
+      model.draw(
+        pet,
+        action,
+        engine.kin_phase(),
+        engine.kin_time(),
+        engine.kin_facing(),
+        engine.kin_look(),
+        true,
+      );
+    else paint(actor, engine.kin_render(actor.width));
     return;
   }
   const angle = (byId("direction").selectedIndex * Math.PI) / 4;
-  preview(actor, pet, clip, phase, Math.sin(angle), -Math.cos(angle));
+  sample(model ? modelCanvas : actor, pet, clip, phase, angle, model);
   position(
     Math.min(stage.clientHeight * 0.75, 260),
     stage.clientWidth / 2,
@@ -270,6 +350,14 @@ function followPause(stopped) {
 }
 
 function events() {
+  dimension.onclick = toggleDimension;
+  modelCanvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    if (model) {
+      toggleDimension();
+      byId("model-error").hidden = false;
+    }
+  });
   byId("export").onclick = exportSheet;
   byId("motion").onclick = () => {
     sceneryPaused = !sceneryPaused;
@@ -327,7 +415,7 @@ function events() {
     byId(stageVisible ? (previewing ? "run" : "hold") : "motion").click();
   });
   document.addEventListener("visibilitychange", () => {
-    held = impulse = 0;
+    held = impulse = last = previous = 0;
     schedule();
   });
   window.addEventListener("resize", () => {
@@ -348,8 +436,9 @@ function events() {
 }
 
 function navigate() {
-  if (location.hash === "#animations" || location.hash === "#playground") {
+  if (["#animations", "#playground", "#3d"].includes(location.hash)) {
     mode(location.hash === "#animations");
+    if (location.hash === "#3d" && !model) toggleDimension();
     const target = previewing ? "pets" : "playground";
     byId(target).scrollIntoView();
     byId(target).focus({ preventScroll: true });
@@ -385,21 +474,26 @@ function tick(now) {
   frameRequest = undefined;
   if (document.hidden) return;
   schedule();
-  if (heroVisible && !sceneryPaused && now - previous >= 40) {
-    sceneTime += Math.min((now - previous) / 1000, 0.1);
-    scene(sceneTime);
+  if (heroVisible && !sceneryPaused) {
+    const dt = previous ? Math.min((now - previous) / 1000, 0.1) : 0;
+    sceneTime += dt;
+    scene(sceneTime, dt);
     previous = now;
+  } else previous = 0;
+  if (!stageVisible || (previewing ? paused : followingPaused)) {
+    last = 0;
+    return;
   }
-  if (!stageVisible || (previewing ? paused : followingPaused)) return;
   if (
     !previewing &&
     !impulse &&
     x === lastX &&
     y === lastY &&
+    engine.kin_delay() > 16 &&
     now - last + 1 < engine.kin_delay()
   )
     return;
-  const dt = Math.min((now - last) / 1000, 0.12);
+  const dt = last ? Math.min((now - last) / 1000, 0.12) : 1 / 60;
   last = now;
   if (previewing) {
     phase =
@@ -440,7 +534,7 @@ async function start() {
     },
   );
   actor.width = actor.height = 192;
-  choosePet(0);
+  choosePet(1);
   chooseClip(0);
   scene(0);
   updatePlayButton("motion", sceneryPaused, "scenery");

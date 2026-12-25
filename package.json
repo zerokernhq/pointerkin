@@ -1,0 +1,11 @@
+{
+  "name": "pointerkin",
+  "private": true,
+  "scripts": {
+    "build": "esbuild web/model.js --bundle --minify --format=iife --global-name=Pointerkin3D --legal-comments=inline --outfile=web/model.bundle.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}

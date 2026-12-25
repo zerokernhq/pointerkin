@@ -5,14 +5,17 @@ CFLAGS ?= -O2
 FLAGS = -Icore -std=c11 -Wall -Wextra -Werror -fno-math-errno $(CFLAGS)
 CORE = core/kin.c core/art.c
 ENGINE = $(CORE) core/kin.h
-EXPORTS = kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_duration kin_render kin_preview
+EXPORTS = kin_pet kin_play kin_tick kin_x kin_y kin_action kin_delay kin_phase kin_time kin_facing kin_look kin_duration kin_render kin_preview
 
 .PHONY: all linux windows macos web test serve
 all: linux web
 linux: build/pointerkin
 windows: build/pointerkin.exe
 macos: build/Pointerkin.app/Contents/MacOS/Pointerkin
-web: web/kin.wasm
+web: web/kin.wasm web/model.bundle.js
+
+web/model.bundle.js: web/model.js package.json pnpm-lock.yaml
+	pnpm run build
 
 build:
 	mkdir -p $@

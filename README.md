@@ -1,6 +1,6 @@
 # Pointerkin
 
-An offline desktop companion for Windows, Linux (X11) and macOS. Choose a ginger, midnight or calico cat, a golden dog or a dragonfly. The desktop app and browser playground draw the same original characters from the same C code.
+An offline desktop companion for Windows, Linux (X11) and macOS. Choose a ginger, midnight or calico cat, a golden dog or a dragonfly. The desktop app and browser playground draw the same original characters from the same C code. The playground also offers original 3D models built with [Three.js](web/LICENSE-three.txt). Select **Try 3D** in a WebGL 2 browser to use them for interactive play, frame previews and PNG export. The desktop apps use the lightweight 2D renderer.
 
 ## Run a preview build
 
@@ -41,11 +41,12 @@ For an optional local malware scan, use ClamAV with current definitions. For exa
 
 ## Build and test
 
-Run these commands in the project root. GNU Make, a C11 compiler and the development headers for the selected platform are needed. The Linux build also needs pkg-config. The browser module uses Clang with the WebAssembly target and LLD.
+Run these commands in the project root. GNU Make, a C11 compiler and the development headers for the selected platform are needed. The Linux build also needs pkg-config. The browser module uses Clang with the WebAssembly target and LLD. Building the optional 3D bundle for the website also requires Node.js 22 or later and pnpm 10 or later.
 
 ```sh
 # Ubuntu 24.04 build and test tools
 sudo apt-get install build-essential pkg-config libx11-dev libxext-dev libxi-dev libxrandr-dev libxft-dev clang-18 lld-18 gcc-mingw-w64-x86-64 xvfb xauth xdotool fonts-dejavu-core python3
+pnpm install --frozen-lockfile --ignore-scripts
 make test linux windows web
 xvfb-run -a timeout 15 tests/x11.sh
 make serve

@@ -407,7 +407,21 @@ h2 + p {
   user-select: none;
   touch-action: none;
 }
-#actor {
+#dimension {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  border: var(--line);
+  background: var(--paper);
+  border-radius: var(--curve);
+  padding: 8px 16px;
+  font-weight: 800;
+}
+#dimension[aria-pressed="true"] {
+  background: var(--sun);
+}
+#actor,
+#model {
   position: absolute;
   left: 0;
   top: 0;
