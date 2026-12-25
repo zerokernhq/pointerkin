@@ -307,7 +307,8 @@ static NSBitmapImageRep *bitmap(int side) {
         status.button.title = @"P";
     }
     status.button.toolTip = @"Pointerkin";
-    NSArray *names = @[ @"Ginger (orange)", @"Midnight (black)" ];
+    status.button.accessibilityLabel = @"Pointerkin";
+    NSArray *names = @[ @"Ginger (orange)", @"Midnight (black)", @"Snow (white)" ];
     NSMenu *menu = [self choices:names action:@selector(choose:) selected:pet];
     menu.autoenablesItems = NO;
     [menu addItem:NSMenuItem.separatorItem];

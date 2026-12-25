@@ -10,20 +10,20 @@ const volume = byId("volume"),
   level = volume.querySelector("input");
 const scale = byId("size"),
   trail = byId("trail").firstElementChild;
-const modal = byId("download");
+const room = byId("playground");
+const tricksDialog = byId("tricks");
+const settings = byId("settings-panel");
+const options = byId("options");
 const tricks = [...byId("quick").children];
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 // Values shared with the action and input enums in core/kin.h.
-const IDLE = 0,
-  WALK = 1,
-  RUN = 2,
-  SIT = 3,
+const SIT = 3,
   LIE_DOWN = 5,
   SLEEP = 6,
   PAW_LEFT = 8,
+  PAW_RIGHT = 9,
   PAW_BOTH = 10,
-  SPIN = 11,
-  PURR = 12,
+  ROLL = 15,
   STRETCH = 13,
   MEOW = 14;
 const WHEEL = 8,
@@ -49,7 +49,8 @@ let ballX,
   pixels,
   volumeTimer;
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
-const active = () => !paused && !document.hidden && !modal.open;
+const active = () =>
+  !room.hidden && !paused && !document.hidden && !tricksDialog.open;
 
 function icon(id, label, symbol) {
   const button = byId(id);
@@ -100,10 +101,10 @@ function sound() {
 function layout() {
   width = stage.clientWidth;
   height = stage.clientHeight;
-  ceiling = document.querySelector("header").getBoundingClientRect().bottom;
+  ceiling = byId("bar").getBoundingClientRect().bottom;
   bottom = byId("dock").getBoundingClientRect().top;
   portraitSize = Math.round(
-    Math.min(width * 0.75, (bottom - ceiling) * 0.81, 512),
+    Math.min(width * 0.68, (bottom - ceiling) * 0.78, 465),
   );
   if (presenting) {
     size = portraitSize;
@@ -120,36 +121,23 @@ function status() {
   const action = engine.kin_action();
   if (action === shown) return;
   shown = action;
-  const selected =
-    action === SLEEP
-      ? LIE_DOWN
-      : action === IDLE || action === RUN || action === SIT
-        ? WALK
-        : action;
+  const selected = action === SLEEP ? LIE_DOWN : action;
   tricks.forEach((b) =>
     b.toggleAttribute("data-active", +b.dataset.act === selected),
   );
 }
 
-// Draw the dock once per coat, using the same poses as the live cat.
 function portraits() {
-  const samplePhase = { [SPIN]: 0.73, [WALK]: 0.14, [PURR]: 0.08 };
-  for (const button of [...tricks, ...byId("pets").children]) {
+  for (const button of byId("pets").children) {
     const canvas = button.querySelector("canvas");
-    const coat = Number(button.dataset.pet ?? pet);
-    let action = Number(button.dataset.act ?? SIT);
-    if (action === LIE_DOWN) action = SLEEP;
-    const tap = action >= PAW_LEFT && action <= PAW_BOTH;
-    const phase = tap ? 0.255 : (samplePhase[action] ?? 0.48);
-    const facing = tap ? 0 : -0.54;
-    const n = (canvas.width = canvas.height = 144);
+    const n = (canvas.width = canvas.height = 132);
     const ptr = engine.kin_preview(
       n,
-      coat,
-      action,
-      phase,
-      facing,
-      Math.sqrt(1 - facing * facing),
+      +button.dataset.pet,
+      SIT,
+      0.44,
+      -0.32,
+      0.95,
     );
     const data = new Uint8ClampedArray(engine.memory.buffer, ptr, n * n * 4);
     canvas.getContext("2d").putImageData(new ImageData(data, n, n), 0, 0);
@@ -219,6 +207,8 @@ function tick(now) {
 }
 
 function release() {
+  touches.clear();
+  cancelTap();
   if (held & YARN) {
     home();
     impulse &= ~YARN;
@@ -236,6 +226,8 @@ function sync() {
     last = impulse = 0;
     home();
     source?.stop();
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
   } else if (!frame) frame = requestAnimationFrame(tick);
   stage.classList.toggle("live", active());
   icon(
@@ -253,26 +245,31 @@ function play(action) {
   release();
   impulse = 0;
   if (action === MEOW) showVolume();
+  else setSettings(false);
   engine.kin_play(action);
   sync();
 }
 
-function showVolume() {
-  volume.hidden = false;
+function setSettings(open) {
   clearTimeout(volumeTimer);
+  settings.hidden = !open;
+  options.setAttribute("aria-expanded", open);
+}
+function showVolume() {
+  setSettings(true);
   volumeTimer = setTimeout(() => {
-    if (!volume.matches(":hover,:focus-within")) volume.hidden = true;
-  }, 2600);
+    if (!settings.matches(":hover,:focus-within")) setSettings(false);
+  }, 3000);
 }
 function home() {
   trail.removeAttribute("d");
   drag(
-    width * (x > width * 0.61 ? 0.24 : 0.74),
+    width * (x > width * 0.61 ? 0.19 : 0.81),
     ceiling + (bottom - ceiling) * (width > 620 ? 0.715 : 0.76),
   );
 }
 function drag(px, py) {
-  px = clamp(px, 26, width - 46);
+  px = clamp(px, 26, width - 47);
   py = clamp(py, ceiling + 27, bottom - 27);
   rotation += (px - (ballX ?? px)) * 2;
   ballX = px;
@@ -282,22 +279,62 @@ function drag(px, py) {
   byId("ball").style.transform = "rotate(" + rotation + "deg)";
 }
 
-function point(e) {
-  if (!active() || !e.isPrimary) return;
-  presenting = false;
-  if (e.type === "pointerdown") {
-    enableSound();
-    pointerId = e.pointerId;
-    stage.setPointerCapture(pointerId);
-    held = e.target === yarn ? YARN : e.buttons & 7;
-    impulse |= held;
+// Wait for release before swatting on touch. A drag, hold or chord
+// supersedes the tap, so a single gesture only produces one sound.
+const touches = new Set();
+let longPress, tapStart;
+function cancelTap() {
+  clearTimeout(longPress);
+  tapStart = undefined;
+}
+
+function touchDown(e) {
+  touches.add(e.pointerId);
+  if (held & YARN) return;
+  if (touches.size === 1) {
+    tapStart = { x: e.clientX, y: e.clientY };
+    longPress = setTimeout(() => {
+      cancelTap();
+      engine.kin_play(PAW_RIGHT);
+      dirty = true;
+    }, 440);
+  } else {
+    cancelTap();
+    if (touches.size === 2) engine.kin_play(ROLL);
+    if (touches.size === 3) engine.kin_play(PAW_BOTH);
   }
+}
+
+function point(e) {
+  if (!active()) return;
+  const touch = e.pointerType === "touch";
+  if (!touch && !e.isPrimary) return;
+  if (e.type === "pointerdown") {
+    setSettings(false);
+    enableSound();
+    stage.setPointerCapture(e.pointerId);
+    if (e.isPrimary) {
+      pointerId = e.pointerId;
+      held = e.target === yarn ? YARN : touch ? 0 : e.buttons & 7;
+      impulse |= held;
+    }
+    if (touch) touchDown(e);
+  }
+  if (!e.isPrimary || (touch && e.pointerId !== pointerId)) return;
+  presenting = false;
   if (held & YARN) {
     drag(e.clientX, e.clientY);
     x = ballX;
     y = ballY;
   } else {
-    if (e.type === "pointermove") {
+    if (touch) {
+      if (touches.size > 1) return;
+      if (
+        tapStart &&
+        Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) > 9
+      )
+        cancelTap();
+    } else if (e.type === "pointermove") {
       // Chorded buttons produce pointermove instead of a second pointerdown.
       impulse |= e.buttons & 7 & ~held;
       held = e.buttons & 7;
@@ -308,8 +345,24 @@ function point(e) {
   dirty = true;
 }
 
+function endPoint(e) {
+  touches.delete(e.pointerId);
+  if (e.pointerId !== pointerId) return;
+  if (tapStart && e.type === "pointerup") engine.kin_play(PAW_LEFT);
+  release();
+}
+
 function events() {
   stage.onpointerdown = stage.onpointermove = point;
+  // A fast drag can start a browser fling and swallow the next toolbar tap.
+  // Only the active play surface handles gestures itself.
+  stage.addEventListener(
+    "touchstart",
+    (event) => {
+      if (active() && event.cancelable) event.preventDefault();
+    },
+    { passive: false },
+  );
   scale.oninput = () => {
     presenting = false;
     dirty = true;
@@ -324,13 +377,14 @@ function events() {
     if (muted && level.valueAsNumber) byId("sound").click();
     else if (!paused && engine.kin_action() !== MEOW) play(MEOW);
   };
-  volume.onpointerleave = volume.onfocusout = showVolume;
+  options.onclick = () => setSettings(settings.hidden);
   stage.onpointerup =
     stage.onpointercancel =
     stage.onlostpointercapture =
-      (e) => {
-        if (e.pointerId === pointerId) release();
-      };
+      endPoint;
+  stage.oncontextmenu = (e) => {
+    if (e.pointerType === "touch") e.preventDefault();
+  };
   stage.addEventListener(
     "wheel",
     (e) => {
@@ -362,45 +416,43 @@ function events() {
     paused = !paused;
     sync();
   };
-  byId("get").onclick = () => {
-    modal.showModal();
+  byId("more-tricks").onclick = () => {
+    setSettings(false);
+    tricksDialog.showModal();
     sync();
   };
-  byId("close").onclick = () => modal.close();
-  modal.onclose = sync;
-  modal.onclick = (e) => {
-    const box = modal.getBoundingClientRect();
-    if (
-      e.target === modal &&
-      (e.clientX < box.left ||
-        e.clientX > box.right ||
-        e.clientY < box.top ||
-        e.clientY > box.bottom)
-    )
-      modal.close();
-  };
+  tricksDialog.onclose = sync;
   for (const button of byId("pets").children) {
     button.onclick = () => {
       release();
       pet = +button.dataset.pet;
       for (const other of byId("pets").children)
         other.setAttribute("aria-pressed", other === button);
-      cat.setAttribute(
-        "aria-label",
-        pet ? "Midnight the black cat" : "Ginger the orange cat",
-      );
+      cat.setAttribute("aria-label", button.textContent.trim());
       engine.kin_pet(pet);
       if (presenting) engine.kin_play(SIT);
-      portraits();
+      setSettings(false);
       source?.stop();
       draw();
     };
   }
-  tricks.forEach(
-    (button) => (button.onclick = () => play(+button.dataset.act)),
-  );
+  for (const button of document.querySelectorAll("[data-act]")) {
+    button.onclick = () => {
+      if (tricksDialog.open) tricksDialog.close();
+      play(+button.dataset.act);
+    };
+  }
   window.onkeydown = (e) => {
-    if (modal.open || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (
+      room.hidden ||
+      tricksDialog.open ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.metaKey ||
+      e.repeat
+    )
+      return;
+    if (e.code === "Escape") setSettings(false);
     if (e.code === "Space" && e.target === document.body) {
       e.preventDefault();
       byId("hold").click();
@@ -410,6 +462,7 @@ function events() {
   window.onblur = release;
   document.onvisibilitychange = sync;
   window.onresize = () => {
+    if (room.hidden) return;
     release();
     layout();
     draw();
@@ -421,6 +474,10 @@ async function start() {
     ? Uint8Array.from(atob(window.pointerkinWasm), (char) => char.charCodeAt(0))
     : await (await fetch("./kin.wasm")).arrayBuffer();
   const { instance } = await WebAssembly.instantiate(data);
+  if (room.hidden) {
+    loading = undefined;
+    return;
+  }
   engine = instance.exports;
   layout();
   engine.kin_pet(pet);
@@ -435,8 +492,69 @@ async function start() {
   sync();
 }
 
-start().catch((error) => {
-  byId("error").hidden = false;
-  stage.classList.remove("live");
-  console.error(error);
+const landing = byId("landing"),
+  menu = byId("menu"),
+  links = byId("links");
+function showMenu(open) {
+  links.classList.toggle("open", open);
+  menu.setAttribute("aria-expanded", open);
+}
+menu.onclick = (event) => {
+  const open = !links.classList.contains("open");
+  showMenu(open);
+  if (open && event.detail === 0) links.firstElementChild.focus();
+};
+document.addEventListener("click", (e) => {
+  if (!menu.contains(e.target)) showMenu(false);
 });
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Escape" && links.classList.contains("open")) {
+    showMenu(false);
+    menu.focus();
+  }
+});
+byId("get").onclick = () => byId("download").showModal();
+for (const dialog of document.querySelectorAll("dialog")) {
+  dialog.querySelector(".close").onclick = () => dialog.close();
+  dialog.onclick = (e) => {
+    if (e.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (
+      e.clientX < box.left ||
+      e.clientX > box.right ||
+      e.clientY < box.top ||
+      e.clientY > box.bottom
+    )
+      dialog.close();
+  };
+}
+
+let loading;
+async function navigate() {
+  const playing = location.hash === "#playground";
+  landing.hidden = playing;
+  room.hidden = !playing;
+  showMenu(false);
+  if (!playing) {
+    if (tricksDialog.open) tricksDialog.close();
+    if (engine) sync();
+    if (location.hash === "#home") window.scrollTo(0, 0);
+    return;
+  }
+  window.scrollTo(0, 0);
+  if (engine) {
+    layout();
+    draw();
+    sync();
+    return;
+  }
+  try {
+    loading ??= start();
+    await loading;
+  } catch {
+    byId("error").hidden = false;
+    stage.classList.remove("live");
+  }
+}
+window.addEventListener("hashchange", navigate);
+navigate();

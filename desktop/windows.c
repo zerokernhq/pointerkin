@@ -15,7 +15,7 @@ enum {
     SCALE = 400,
     MAX_SIDE = 256
 };
-static const WCHAR *names[PET_COUNT] = {L"Ginger (orange)", L"Midnight (black)"};
+static const WCHAR *names[PET_COUNT] = {L"Ginger (orange)", L"Midnight (black)", L"Snow (white)"};
 
 static const struct {
     const WCHAR *label;

@@ -8,7 +8,26 @@ static unsigned saved[size * size];
 static const float directions[8][2] = {{1, 0},  {.707f, .707f},   {0, 1},  {-.707f, .707f},
                                        {-1, 0}, {-.707f, -.707f}, {0, -1}, {.707f, -.707f}};
 
+// Keep both pupils visible at the smallest desktop size. A thin ring
+// around a coat-colored center can disappear entirely when rasterized.
+static void check_pupils(int pet) {
+    enum { small = 48 };
+    unsigned *p = kin_preview(small, pet, IDLE, 0, 0, 1);
+    int dark[2] = {0};
+    for (int y = 21; y < 27; y++) {
+        for (int x = 17; x < 31; x++) {
+            unsigned pixel = p[y * small + x];
+            unsigned red = pixel & 255, green = (pixel >> 8) & 255, blue = (pixel >> 16) & 255;
+            if ((pixel >> 24) > 180 && red < 100 && green < 100 && blue < 110)
+                dark[x >= small / 2]++;
+        }
+    }
+    assert(dark[0] >= 2 && dark[1] >= 2);
+}
+
 int main(void) {
+    check_pupils(GINGER);
+    check_pupils(SNOW);
     for (int pet = 0; pet < PET_COUNT; pet++) {
         for (int action = 0; action < ACTION_COUNT; action++) {
             int changed = 0;

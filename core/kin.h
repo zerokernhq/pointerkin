@@ -1,7 +1,7 @@
 #ifndef POINTERKIN_H
 #define POINTERKIN_H
 
-enum Pet { GINGER, MIDNIGHT, PET_COUNT };
+enum Pet { GINGER, MIDNIGHT, SNOW, PET_COUNT };
 enum Action {
     IDLE,
     WALK,

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Pointerkin · Cat playground</title>
+    <title>Pointerkin · A cat for your cursor</title>
     <link rel="icon" href="./logo.png" type="image/png" />
     <link rel="stylesheet" href="./style.css" />
     <script src="./app.js" defer></script>
@@ -28,8 +28,269 @@
       <symbol id="cross" viewBox="0 0 24 24">
         <path d="m6 6 12 12M18 6 6 18" />
       </symbol>
+
+      <symbol id="code" viewBox="0 0 24 24">
+        <path d="m7 6-6 6 6 6m10-12 6 6-6 6M14 3l-4 18" />
+      </symbol>
+      <symbol id="back" viewBox="0 0 24 24">
+        <path d="M4 12h16M11 5l-7 7 7 7" />
+      </symbol>
+      <symbol id="settings" viewBox="0 0 24 24">
+        <path d="M3 7h9m6 0h3M3 17h3m6 0h9" />
+        <circle cx="15" cy="7" r="3" />
+        <circle cx="9" cy="17" r="3" />
+      </symbol>
+      <symbol id="more" viewBox="0 0 24 24">
+        <circle cx="5" cy="12" r="1" />
+        <circle cx="12" cy="12" r="1" />
+        <circle cx="19" cy="12" r="1" />
+      </symbol>
+      <symbol id="heart" viewBox="0 0 32 32">
+        <path fill="#fa8c98" d="M16 28C-11 12 8-3 16 9 24-3 43 12 16 28Z" />
+        <path d="M8 13q0-3 3-3" stroke="#fff5dd" />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 32 32">
+        <path fill="#b9a7ff" d="M14 3a13 13 0 1 0 15 16A12 12 0 0 1 14 3Z" />
+        <path fill="#ffc742" d="M24 3q0 4 4 5-4 1-4 5-1-4-5-5 4-1 5-5Z" />
+      </symbol>
+      <symbol id="rotate" viewBox="0 0 32 32">
+        <path
+          fill="#94cafa"
+          d="M22 9 19 12l11-1L28 1l-3 4C15-2 2 5 2 16a14 14 0 0 0 27 5l-5-2C19 31 4 23 8 13q4-9 14-4Z"
+        />
+      </symbol>
+      <symbol id="talk" viewBox="0 0 32 32">
+        <path
+          fill="#fffdf6"
+          d="M9 25C-5 16 3 4 16 4s21 16 6 21q-4 2-9 1l-6 4Z"
+        />
+        <path d="M10 14v3m6-7v10m6-7v4" />
+      </symbol>
+      <symbol id="star" viewBox="0 0 32 32">
+        <path
+          fill="#ffcf49"
+          d="m16 2 4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1Z"
+        />
+        <path d="M2 22c-5 7 16 1 27-5" />
+      </symbol>
     </svg>
-    <main id="playground" aria-label="Cat playground">
+    <div id="landing">
+      <header class="wrap top">
+        <a class="brand" href="#home"
+          ><img src="./logo.png" alt="" width="54" height="54" />Pointerkin</a
+        >
+        <nav id="links" aria-label="Main">
+          <a href="#playground">Playground</a>
+          <a href="#performance">Performance</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <a class="btn source" download href="./downloads/pointerkin-source.zip"
+          ><svg><use href="#code" /></svg>Source code</a
+        >
+        <button
+          id="menu"
+          aria-controls="links"
+          aria-expanded="false"
+          aria-label="Menu"
+        >
+          <svg viewBox="0 0 24 24"><path d="M2 7h20M2 17h20" /></svg>
+        </button>
+      </header>
+      <main>
+        <section class="hero wrap" aria-labelledby="headline">
+          <div class="intro">
+            <h1 id="headline">
+              A little cat for<br />your
+              <span
+                >cursor<svg
+                  viewBox="0 0 264 22"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 19Q96 -6 257 12Q262 13 257 16Q102 6 6 22Q0 22 4 19"
+                  /></svg></span
+              >.
+            </h1>
+            <p>
+              Meet three tiny desktop companions that follow your pointer, play
+              when you click, and nap when you take a break.
+            </p>
+            <div class="actions">
+              <button class="btn primary" id="get">
+                <svg><use href="#down" /></svg>Download free
+              </button>
+              <a href="#playground" class="btn"
+                ><svg><use href="#play" /></svg>Try playground</a
+              >
+            </div>
+            <p class="platforms">
+              Windows &amp; Linux <span>·</span> Free and open source
+            </p>
+          </div>
+          <img
+            class="hero-art"
+            src="./cats.webp"
+            width="1344"
+            height="896"
+            fetchpriority="high"
+            alt="Midnight leaps for a pointer as Ginger and Snow chase behind."
+          />
+        </section>
+        <section id="performance" aria-label="Performance">
+          <div class="wrap">
+            <dl class="metrics">
+              <div>
+                <dt>
+                  <svg viewBox="0 0 60 60" aria-hidden="true">
+                    <g transform="rotate(-10 30 30)">
+                      <path
+                        fill="#a5da95"
+                        d="M7 13h46q4 0 4 4v23q0 4-4 4H7q-4 0-4-4V17q0-4 4-4Z"
+                      />
+                      <path fill="#ffcb56" d="M9 44h42v6H9z" />
+                      <path d="M15 44v5m6-5v5m6-5v5m6-5v5m6-5v5m6-5v5" />
+                      <path
+                        fill="#f4ffe8"
+                        d="M10 22h9v13h-9zm15 0h10v13H25zm16 0h9v13h-9z"
+                      />
+                    </g></svg
+                  >Memory in use
+                </dt>
+                <dd>6.3 <span>MiB</span></dd>
+              </div>
+              <div>
+                <dt>
+                  <svg viewBox="0 0 60 60" aria-hidden="true">
+                    <g transform="rotate(8 30 30)">
+                      <path
+                        d="M17 3v8m9-8v8m9-8v8m9-8v8M17 49v8m9-8v8m9-8v8m9-8v8M3 17h8m-8 9h8m-8 9h8m-8 9h8m38-27h8m-8 9h8m-8 9h8m-8 9h8"
+                      />
+                      <rect
+                        fill="#c5adff"
+                        x="10"
+                        y="10"
+                        width="40"
+                        height="40"
+                        rx="7"
+                      />
+                      <rect
+                        fill="#efe6ff"
+                        x="18"
+                        y="18"
+                        width="24"
+                        height="24"
+                        rx="4"
+                      />
+                      <path d="M24 29v-3m12 3v-3m-10 8q4 5 8 0" />
+                    </g></svg
+                  >CPU while asleep
+                </dt>
+                <dd>0.25<span>%</span></dd>
+              </div>
+              <div>
+                <dt>
+                  <svg viewBox="0 0 60 60" aria-hidden="true">
+                    <path fill="#ffcb45" d="M31 5h20L35 25h16L16 56l8-23H10Z" />
+                    <path d="M6 15h10M2 24h9m29 22h11m-18 7h9" /></svg
+                  >Update rate
+                </dt>
+                <dd>60 <span>Hz</span></dd>
+              </div>
+              <div>
+                <dt>
+                  <svg viewBox="0 0 60 60" aria-hidden="true">
+                    <g transform="rotate(6 30 30)">
+                      <path
+                        fill="#ff965f"
+                        d="m5 16 25-11 25 11v27L30 55 5 43Z"
+                      />
+                      <path fill="#ffd598" d="M5 16 30 5l25 11-25 12Z" />
+                      <path d="M30 28v27" />
+                      <path fill="#ffefc1" d="m15 11 24 12v11l7-3V20L22 8z" />
+                      <path d="M11 38l10 5" />
+                    </g></svg
+                  >Linux download
+                </dt>
+                <dd>38 <span>KiB</span></dd>
+              </div>
+            </dl>
+            <details class="method">
+              <summary>Linux X11 benchmark <span>How we tested</span></summary>
+              <p>
+                Measured on Ubuntu 24.04 x64 using Xvfb with a 72 px cat and
+                sound off. We sampled the app for 12 seconds asleep and 12
+                seconds moving with clicks and scrolls. Memory is the median
+                resident size in motion. CPU is a share of one core. Updates
+                count window movements. During movement the app used 2.25% of
+                one core. Results vary by system.
+              </p>
+            </details>
+          </div>
+        </section>
+        <section id="faq" class="wrap">
+          <div>
+            <h2>Curious?</h2>
+            <p>Get to know Pointerkin.</p>
+            <a href="#playground" class="textlink"
+              >Meet the cats <svg><use href="#back" /></svg
+            ></a>
+          </div>
+          <div>
+            <details>
+              <summary>How do I get started?</summary>
+              <p>
+                Download the archive for your computer and extract it. Open
+                pointerkin.exe on Windows or run <code>./pointerkin</code> in a
+                Linux X11 session. The preview builds are unsigned. Check the
+                SHA-256 file before running them.
+              </p>
+            </details>
+            <details>
+              <summary>Can I switch cats?</summary>
+              <p>
+                Choose Midnight, Ginger or Snow in the playground. On your
+                desktop, use the Windows tray icon or the Linux control window
+                to switch cats, adjust size, toggle sound and pause.
+              </p>
+            </details>
+            <details>
+              <summary>Will the cat get in the way?</summary>
+              <p>
+                Desktop clicks, drags and scrolling pass through to the app
+                underneath. Your usual pointer stays visible on desktop. In the
+                playground the cat replaces it while you play.
+              </p>
+            </details>
+            <details>
+              <summary>Does it collect any data?</summary>
+              <p>
+                The app runs offline. It uses your pointer position and button
+                presses in memory, with no accounts, tracking, file scanning or
+                saved pointer history.
+              </p>
+            </details>
+            <details>
+              <summary>What about phones, macOS and Wayland?</summary>
+              <p>
+                On phones you can play here with touch gestures. The source
+                includes a macOS build that still needs testing on a Mac. Linux
+                currently requires X11.
+              </p>
+            </details>
+          </div>
+        </section>
+      </main>
+      <footer class="wrap">
+        <a class="brand" href="#home"
+          ><img src="./logo.png" alt="" width="40" height="40" />Pointerkin</a
+        >
+        <a download href="./downloads/pointerkin-source.zip">Source code</a>
+        <a download href="./downloads/SHA256SUMS">Checksums</a>
+        <span>MIT license</span>
+      </footer>
+    </div>
+    <main id="playground" hidden aria-label="Cat playground">
       <div
         id="stage"
         aria-label="Move to walk, click to tap, scroll to roll, or drag the ball of yarn"
@@ -101,90 +362,79 @@
           </svg>
         </button>
       </div>
-      <header>
-        <h1>
-          <img src="./logo.png" alt="" width="34" height="34" /><span
-            >Pointerkin</span
-          >
-        </h1>
+
+      <header id="bar">
+        <a class="return" href="#home" aria-label="Back to home"
+          ><svg><use href="#back" /></svg><span>Home</span></a
+        >
+        <div id="pets" role="group" aria-label="Choose your cat">
+          <button data-pet="1" aria-pressed="true">
+            <canvas aria-hidden="true"></canvas>Midnight
+          </button>
+          <button data-pet="0" aria-pressed="false">
+            <canvas aria-hidden="true"></canvas>Ginger
+          </button>
+          <button data-pet="2" aria-pressed="false">
+            <canvas aria-hidden="true"></canvas>Snow
+          </button>
+        </div>
         <nav aria-label="Playground settings">
-          <label id="scale"
-            >Size
-            <input
-              id="size"
-              aria-label="Cursor size"
-              type="range"
-              min="80"
-              max="260"
-              value="124"
-              step="4"
-          /></label>
           <button id="hold" aria-label="Pause playground">
             <svg><use href="#pause" /></svg>
           </button>
           <button id="sound" aria-label="Mute sounds" title="Mute sounds">
             <svg><use href="#loud" /></svg>
           </button>
-          <div id="pets" role="group" aria-label="Choose your cat">
-            <button
-              data-pet="1"
-              aria-label="Midnight"
-              title="Midnight"
-              aria-pressed="true"
-            >
-              <canvas></canvas>
-            </button>
-            <button
-              data-pet="0"
-              aria-label="Ginger"
-              title="Ginger"
-              aria-pressed="false"
-            >
-              <canvas></canvas>
-            </button>
-          </div>
-          <button id="get" aria-label="Download Pointerkin">
-            <svg><use href="#down" /></svg><span>Download</span>
+          <button
+            id="options"
+            aria-label="Size and volume"
+            title="Size and volume"
+            aria-expanded="false"
+            aria-controls="settings-panel"
+          >
+            <svg><use href="#settings" /></svg>
           </button>
         </nav>
       </header>
-      <label id="volume" hidden
-        >Volume<input type="range" min="0" max="100" value="75"
-      /></label>
+      <div id="settings-panel" hidden>
+        <label
+          >Size
+          <input
+            id="size"
+            aria-label="Cursor size"
+            type="range"
+            min="80"
+            max="260"
+            value="124"
+            step="4"
+        /></label>
+        <label id="volume"
+          >Volume <input type="range" min="0" max="100" value="75"
+        /></label>
+      </div>
       <aside id="dock" aria-label="Cat tricks">
-        <div id="quick" role="group" aria-label="Try a trick">
-          <button data-act="1" title="Walk with the pointer">
-            <canvas aria-hidden="true"></canvas>Move
-          </button>
-          <button data-act="8" title="Left paw">
-            <canvas aria-hidden="true"></canvas>Left click
-          </button>
-          <button data-act="9" title="Right paw">
-            <canvas aria-hidden="true"></canvas>Right click
-          </button>
-          <button data-act="10" title="Both paws">
-            <canvas aria-hidden="true"></canvas>Middle click
-          </button>
-          <button data-act="13" title="Stretch for the yellow yarn">
-            <canvas aria-hidden="true"></canvas>Drag yarn
-          </button>
-          <button data-act="4" title="Wait with spinning dots">
-            <canvas aria-hidden="true"></canvas>Load
-          </button>
-          <button data-act="15" title="Roll into a ball">
-            <canvas aria-hidden="true"></canvas>Scroll
+        <p id="hint">
+          <span class="mouse">Move your pointer, click or drag the yarn</span
+          ><span class="touch">Tap, hold or drag the yarn</span>
+        </p>
+        <div id="quick">
+          <button data-act="12" title="Shake gently">
+            <svg><use href="#heart" /></svg>Purr
           </button>
           <button data-act="14" title="Meow and adjust volume">
-            <canvas aria-hidden="true"></canvas>Volume
+            <svg><use href="#talk" /></svg>Meow
           </button>
-          <button data-act="12" title="Purr">
-            <canvas aria-hidden="true"></canvas>Shake gently
+          <button data-act="15" title="Roll into a ball">
+            <svg><use href="#rotate" /></svg>Roll
           </button>
           <button data-act="11" title="Spin and fall">
-            <canvas aria-hidden="true"></canvas>Shake hard
+            <svg><use href="#star" /></svg>Spin
           </button>
           <button data-act="5" title="Curl up for a nap">
-            <canvas aria-hidden="true"></canvas>Rest
+            <svg><use href="#moon" /></svg>Nap
+          </button>
+          <button id="more-tricks" aria-haspopup="dialog">
+            <svg><use href="#more" /></svg>More
           </button>
         </div>
       </aside>
@@ -192,14 +442,70 @@
         Couldn’t start the playground. Reload to try again.
       </p>
     </main>
+    <dialog id="tricks" aria-labelledby="tricks-title">
+      <button class="close" aria-label="Close tricks">
+        <svg><use href="#cross" /></svg>
+      </button>
+      <h2 id="tricks-title">Cat tricks</h2>
+      <p>Choose a trick or try its gesture.</p>
+      <button data-act="1">
+        Walk<small
+          ><span class="mouse">Move slowly</span
+          ><span class="touch">Drag slowly</span></small
+        >
+      </button>
+      <button data-act="2">
+        Run<small
+          ><span class="mouse">Move quickly</span
+          ><span class="touch">Drag quickly</span></small
+        >
+      </button>
+      <button data-act="8">
+        Left paw<small
+          ><span class="mouse">Left click</span
+          ><span class="touch">Tap</span></small
+        >
+      </button>
+      <button data-act="9">
+        Right paw<small
+          ><span class="mouse">Right click</span
+          ><span class="touch">Long press</span></small
+        >
+      </button>
+      <button data-act="10">
+        Both paws<small
+          ><span class="mouse">Middle click</span
+          ><span class="touch">Three fingers</span></small
+        >
+      </button>
+      <button data-act="15">
+        Roll<small
+          ><span class="mouse">Scroll</span
+          ><span class="touch">Two fingers</span></small
+        >
+      </button>
+      <button data-act="12">Purr<small>Shake gently</small></button>
+      <button data-act="11">Spin<small>Shake hard</small></button>
+      <button data-act="13">Stretch<small>Drag yarn</small></button>
+      <button data-act="14">Meow<small>Volume</small></button>
+      <button data-act="3">Sit<small>Rest</small></button>
+      <button data-act="4">Loading<small>Wait</small></button>
+      <button data-act="5">Nap<small>Stay still</small></button>
+      <button data-act="7">
+        Wake up<small
+          ><span class="mouse">Move after a nap</span
+          ><span class="touch">Drag after a nap</span></small
+        >
+      </button>
+    </dialog>
     <dialog id="download" aria-labelledby="title">
-      <button class="circle" id="close" aria-label="Close downloads">
+      <button class="close" id="close" aria-label="Close downloads">
         <svg><use href="#cross" /></svg>
       </button>
       <h2 id="title">Take a cat home</h2>
       <p>
-        Midnight and Ginger follow your desktop pointer. They run offline, with
-        no account or tracking.
+        Midnight, Ginger and Snow follow your desktop pointer. They run offline,
+        with no account or tracking.
       </p>
       <a download href="./downloads/pointerkin-windows-x64.zip"
         >Windows <small>x64 · ZIP</small><svg><use href="#down" /></svg

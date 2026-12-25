@@ -19,8 +19,8 @@
 #include <string.h>
 #include <time.h>
 
-enum { MAX_SIDE = 108, WIDTH = 390, HEIGHT = 338, ICON = 72 };
-static const char *names[PET_COUNT] = {"Ginger", "Midnight"};
+enum { MAX_SIDE = 108, WIDTH = 390, HEIGHT = 338, ICON = 64, CAT_STEP = 360 / PET_COUNT };
+static const char *names[PET_COUNT] = {"Ginger (orange)", "Midnight (black)", "Snow (white)"};
 static const int sizes[] = {48, 72, 108};
 static const int actions[] = {MEOW, SPIN, LOADING, ROLL, PURR, STRETCH};
 static const char *verbs[] = {"Meow", "Spin", "Load", "Roll", "Purr", "Stretch"};
@@ -183,24 +183,31 @@ static void centered(int x, int width, int y, const char *s, unsigned color) {
     text(x + (width - bounds.xOff) / 2, y, s, font, color);
 }
 
+static void name_icon(void) {
+    char title[64];
+    snprintf(title, sizeof title, "Pointerkin - %s", names[selected]);
+    XSetIconName(d, panel, title);
+}
+
 static void controls(void) {
     const unsigned ink = 0x25213b, paper = 0xfff9ec;
     box(0, 0, WIDTH, HEIGHT, paper);
     text(18, 33, "Pointerkin", heading, ink);
-    text(18, 57, "Choose a cat with 1 or 2", font, ink);
+    text(18, 57, "Choose a cat with 1, 2 or 3", font, ink);
     box(245, 16, 127, 35, sound ? 0xffdb85 : 0xeee5d7);
     centered(245, 127, 39, sound ? "Sound on  [M]" : "Sound off  [M]", ink);
     XImage *im = image(DefaultVisual(d, screen), DefaultDepth(d, screen), ICON);
     for (int i = 0; i < PET_COUNT; i++) {
-        int x = 16 + 180 * i;
+        int x = 16 + CAT_STEP * i, width = CAT_STEP - 4;
         unsigned bg = i == selected ? 0xffdb85 : 0xeee5d7;
-        box(x, 73, 176, 93, bg);
+        box(x, 73, width, 93, bg);
+        if (i == selected)
+            box(x, 163, width, 3, ink);
         unsigned *p = kin_preview(ICON, i, IDLE, .25f, .3f, 1);
         for (int j = 0; j < ICON * ICON; j++)
             XPutPixel(im, j % ICON, j / ICON, rgb(p[j], bg));
-        XPutImage(d, panel, gc, im, 0, 0, x + 8, 83, ICON, ICON);
-        text(x + 85, 114, names[i], font, ink);
-        text(x + 85, 136, i == GINGER ? "Orange" : "Black", font, 0x514955);
+        XPutImage(d, panel, gc, im, 0, 0, x + (width - ICON) / 2, 75, ICON, ICON);
+        centered(x, width, 154, names[i], ink);
     }
     XDestroyImage(im);
     const char *options[] = {"Small", "Medium", "Large"};
@@ -362,8 +369,8 @@ static int input(XEvent e, double *next) {
             key = XK_F7 + (x - 16) / 120;
         if (y >= 222 && y < 255 && x >= 16 && x < 372)
             key = XK_F1 + (x - 16) / 60;
-        if (y >= 73 && y < 166 && x >= 16 && x < 372 && (x - 16) % 180 < 176)
-            key = XK_1 + (x - 16) / 180;
+        if (y >= 73 && y < 166 && x >= 16 && x < 372 && (x - 16) % CAT_STEP < CAT_STEP - 4)
+            key = XK_1 + (x - 16) / CAT_STEP;
         if (y >= 16 && y < 51 && x >= 245 && x < 372)
             key = XK_m;
         if (y >= 274 && y < 318 && x >= 16 && x < 233)
@@ -410,6 +417,7 @@ static int input(XEvent e, double *next) {
         cue(NULL);
         selected = (int)(key - XK_1);
         kin_pet(selected);
+        name_icon();
     } else
         return 1;
     controls();
@@ -455,6 +463,7 @@ int main(void) {
     gc = XCreateGC(d, panel, 0, NULL);
     labels = XftDrawCreate(d, panel, DefaultVisual(d, screen), DefaultColormap(d, screen));
     XStoreName(d, panel, "Pointerkin");
+    name_icon();
     XClassHint hint = {"pointerkin", "Pointerkin"};
     XSetClassHint(d, panel, &hint);
     XSizeHints bounds = {.flags = PMinSize | PMaxSize,

@@ -267,7 +267,7 @@ static void curl_up(Rig *r, float rest, float breathe, float f, float side) {
     float x = 50 + 14 * f - 7 * side;
     r->hip = lerp(r->hip, (Point){100 - x, 65 - breathe}, rest);
     r->chest = lerp(r->chest, (Point){50, 66}, rest);
-    r->head = lerp(r->head, (Point){x, 64 + 3 * side - .5f * breathe}, rest);
+    r->head = lerp(r->head, (Point){x, 63 + 2 * side - .5f * breathe}, rest);
     r->tilt += rest * (.39f * side - .26f * r->fx);
     for (int i = 0; i < 4; i++) {
         Point root = i < 2 ? r->hip : r->chest;
@@ -278,7 +278,7 @@ static void curl_up(Rig *r, float rest, float breathe, float f, float side) {
     for (int i = 0; i <= 12; i++) {
         float u = i / 12.f;
         Point wrap = {r->hip.x + (50 - x) * .72f * wave(PI * u) - 1.7f * (50 - x) * u * u,
-                      65 + 15 * wave(u * 1.94f) + breathe * u};
+                      77 + 3 * wave(u * 1.94f) + breathe * u};
         r->tail[i] = lerp(r->tail[i], wrap, smooth((rest - .25f * u) * 1.34f));
     }
 }
@@ -507,6 +507,15 @@ static void pose(Canvas *c, Rig *r, int action, float p, float t, float f, float
         flop(r, fall, p);
 }
 
+static void bright_eye(Canvas *c, float x, float y, float w, float blink) {
+    float h = 1 - blink;
+    unsigned iris = c->pet == SNOW ? 0x4bbcff : 0xffca4d;
+    oval(c, x, y, 5.25f * w, 5.55f * h, c->ink);
+    oval(c, x, y, 4.2f * w, 4.52f * h, iris);
+    oval(c, x, y - .45f * h, 3.15f * w, 3.64f * h, 0x150f17);
+    oval(c, x - 1.2f * w, y - 2.1f * h, 1.11f * w, 1.06f * h, 0xffffff);
+}
+
 static void face(Canvas *c, Rig *r, float t) {
     int dark = c->pet == MIDNIGHT;
     float blink =
@@ -517,7 +526,7 @@ static void face(Canvas *c, Rig *r, float t) {
         float depth = .866f * v - .5f * side * f;
         if (depth < -.1f)
             continue;
-        float x = 16.6f * (.79f * f + .46f * side * v);
+        float x = 16.6f * ((dark ? .79f : .73f) * f + .46f * side * v);
         float y = 1.7f + 1.35f * depth;
         float w = smooth((depth + .035f) * 1.94f) * (.64f + .36f * smooth(depth));
         unsigned iris = dark ? 0xf6c139 : c->ink;
@@ -534,6 +543,8 @@ static void face(Canvas *c, Rig *r, float t) {
             curve(c, x, y + (r->happy > .5f ? -4 : 4), x + 3.8f * w, y);
             curve(c, x, y + (r->happy > .5f ? 0 : 8), x - 3.8f * w, y);
             fill(c, iris);
+        } else if (!dark) {
+            bright_eye(c, x, y, w, blink);
         } else {
             float h = 3.83f * (1 - blink);
             oval(c, x, y, 3.83f * w, h, iris);
@@ -611,6 +622,7 @@ static void silhouette(Canvas *c, Outline *o) {
     float field[512];
     unsigned coat[512];
     float rim = 2.65f * o->scale;
+    unsigned edge = rgba(c->pet == SNOW ? c->ink : EDGE);
     for (int y = 0; y < c->size; y++) {
         int left = c->size, right = -1;
         for (int i = 0; i < o->count; i++) {
@@ -646,7 +658,7 @@ static void silhouette(Canvas *c, Outline *o) {
             if (d >= 1)
                 row[x] = rgba(coat[x]);
             else {
-                row[x] = blend(row[x], rgba(EDGE), clamp(d + rim));
+                row[x] = blend(row[x], edge, clamp(d + rim));
                 if (d > 0)
                     row[x] = blend(row[x], rgba(coat[x]), d);
             }
@@ -733,8 +745,10 @@ static void outline(Canvas *c, Rig *r, float t, int action) {
     c->m = place(world, r->head.x, r->head.y, r->tilt, 1, 1);
     if (c->pet == GINGER)
         for (int i = -1; i <= 1; i++) {
-            float x = i * 5 + r->fx * 2;
-            capsule(c, (Point){x, -12 + i * i}, (Point){x - i, -7 + i * i}, 1.6f, .55f, c->mark);
+            float x = 5.3f * i + 4.6f * r->fx;
+            Point top = {x, -14.2f + 1.8f * i * i};
+            Point tip = {x - 1.5f * i + 1.3f * r->fx, -5.8f - 1.3f * i * i};
+            capsule(c, top, tip, 1.85f, .55f, c->mark);
         }
     face(c, r, t);
     c->m = world;
@@ -895,8 +909,11 @@ void draw_pet(unsigned *pixels, int size, int pet, int action, float phase, floa
               int roll_sign) {
     if (!pixels || size < 1 || size > 512 || pet < 0 || pet >= PET_COUNT)
         return;
-    static const unsigned colors[PET_COUNT][4] = {{0xff993f, 0xdd6b28, 0xbd5a2d, 0x442328},
-                                                  {0x080809, 0x111113, 0x3b3a42, 0x0b0a0f}};
+    static const unsigned colors[PET_COUNT][4] = {
+        [GINGER] = {0xff9e42, 0xdf6c29, 0xc95d26, 0x351d1b},
+        [MIDNIGHT] = {0x080809, 0x111113, 0x3b3a42, 0x0b0a0f},
+        [SNOW] = {0xf8fbff, 0xcddceb, 0x8498b1, 0x263249},
+    };
     float scale = size * .01f;
     Canvas c;
     c.pixels = pixels;

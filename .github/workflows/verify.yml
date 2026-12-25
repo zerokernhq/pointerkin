@@ -11,7 +11,7 @@ jobs:
           persist-credentials: false
       - run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-mingw-w64-x86-64 clang-18 lld-18 libxft-dev libxext-dev libxi-dev libxrandr-dev xvfb xdotool xauth
+          sudo apt-get install -y gcc-mingw-w64-x86-64 clang-18 lld-18 libxft-dev libxext-dev libxi-dev libxrandr-dev xvfb xdotool xauth x11-utils
       - run: make test linux windows web
       - run: xvfb-run -a timeout 15 tests/x11.sh
       - run: node --check web/app.js

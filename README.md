@@ -2,12 +2,12 @@
 
 # Pointerkin
 
-Midnight is a black cat and Ginger is an orange tabby. They follow your pointer, chase yarn in the playground and curl up when you stop moving. The desktop apps and browser share a C renderer, gesture engine and locally generated sounds.
+Choose Midnight (black), Ginger (orange tabby) or Snow (white). Each cat follows your pointer, chases yarn in the playground and curls up when you stop moving. The desktop apps and browser share a C renderer, gesture engine and locally generated sounds.
 
 ## Run a preview build
 
 - **Windows x64** · Extract the ZIP and run `pointerkin.exe` on Windows 10 version 1703 or later. Click the notification area icon to switch cats, choose a size, play an action, pause or quit.
-- **Linux x86-64** · Extract the tarball and run `./pointerkin` in an X11 session. Use the control window or keys 1 and 2 to choose a cat, F1–F6 for actions, F7–F9 for size, Space to pause and Q to quit. Minimize the controls to keep the companion running. Requires X11, Xext, Xi, Xrandr, Xft and a system sans-serif font. Native Wayland tracking is unsupported.
+- **Linux x86-64** · Extract the tarball and run `./pointerkin` in an X11 session. Use the control window or keys 1 (Ginger), 2 (Midnight) and 3 (Snow) to choose a cat, F1–F6 for actions, F7–F9 for size, Space to pause and Q to quit. Minimize the controls to keep the companion running. Requires X11, Xext, Xi, Xrandr, Xft and a system sans-serif font. Native Wayland tracking is unsupported.
 - **macOS** · With Xcode Command Line Tools installed, run `make macos` then `open build/Pointerkin.app`. The universal app targets macOS 11 or later and uses a menu bar icon. This host still needs testing on a Mac.
 
 Preview binaries are unsigned. Linux testing used Ubuntu 24.04 with Xvfb. Windows testing used Wine. Do not override operating system security warnings. You can build from reviewed source instead.
@@ -47,13 +47,15 @@ Run these commands in the project root. GNU Make, a C11 compiler and the develop
 
 ```sh
 # Ubuntu 24.04 build and test tools
-sudo apt-get install build-essential pkg-config libx11-dev libxext-dev libxi-dev libxrandr-dev libxft-dev clang-18 lld-18 gcc-mingw-w64-x86-64 xvfb xauth xdotool fonts-dejavu-core python3
+sudo apt-get install build-essential pkg-config libx11-dev libxext-dev libxi-dev libxrandr-dev libxft-dev clang-18 lld-18 gcc-mingw-w64-x86-64 xvfb xauth x11-utils xdotool fonts-dejavu-core python3
 make test linux windows web
 xvfb-run -a timeout 15 tests/x11.sh
 make serve
 ```
 
-Open [the playground](http://127.0.0.1:8080/). The cat replaces the pointer in the play area. Use the size slider to change the moving cat’s size. Click either mouse button for a paw tap, middle-click for both paws, scroll to roll or drag the yarn to stretch. Shake gently to purr or quickly to spin. The trick buttons also work with a keyboard or touch. Choose Volume to hear a meow and adjust the sound level. Press M to mute and Space to pause when the play area has focus. Browsers can require a click or tap before audio starts.
+Open [the landing page](http://127.0.0.1:8080/) and choose **Try playground**. The cat replaces the pointer in the play area. Click either mouse button for a paw tap, middle-click for both paws, scroll to roll or drag the yellow yarn. Shake gently to purr or quickly to spin.
+
+On a touchscreen, tap for the left paw, hold for the right, touch with two fingers to roll or three for both paws. Use **More** for additional actions and the settings button to adjust size and volume. Press M to mute or Space to pause when the play area has focus. Browsers can require a click or tap before audio starts. With reduced motion enabled, press Play to start.
 
 `make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC and Make, use `make windows WIN_CC=gcc`. Override `WASM_CC` to choose another Clang installation. The desktop executables do not load WebAssembly.
 
@@ -65,4 +67,4 @@ Open [the playground](http://127.0.0.1:8080/). The cat replaces the pointer in t
 - For release packaging, use a clean checkout on x64 Linux. Build with `make -B test linux windows web`, then run `python3 tools/package.py`. This generates download archives from the binaries and committed source plus a checksum manifest under `web/downloads/`. Serve the complete `web/` directory after packaging. The macOS workflow builds a separate artifact. Check native behavior, signatures and checksums before publishing.
 - The verification workflow builds and tests on Linux and macOS. It cross-compiles the Windows executable on Linux. It does not publish a release.
 
-Code and original character artwork are available under the [MIT license](LICENSE). The logo was generated for Pointerkin with OpenAI image generation. The [DM Sans license](web/OFL-DMSans.txt) covers the bundled font.
+Code and original character artwork are available under the [MIT license](LICENSE). The logo and landing page illustration were generated for Pointerkin with OpenAI image generation. The bundled fonts have separate licenses for [DM Sans](web/OFL-DMSans.txt) and [Fredoka](web/OFL-Fredoka.txt).
