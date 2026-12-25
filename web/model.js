@@ -21,15 +21,12 @@ const [
 ] = Array.from({ length: 16 }, (_, i) => i);
 const { sin, cos, PI, max, min } = Math,
   TAU = PI * 2;
-const milk = 0xfff5da,
-  ink = 0x372035,
-  rose = 0xff8a87;
-const coats = [
-  [0xff9c37, 0xce5923],
-  [0x383647, 0x222336],
-  [0xffedcd, 0x444153],
-  [0xffc366, 0xa95028],
-];
+const ink = 0x261e30,
+  milk = 0xfff4df,
+  rose = 0xed9393;
+const { abs, sqrt } = Math;
+const ramp = (a, b, t) => ease((t - a) / (b - a));
+const gate = (a, b, c, d, t) => ramp(a, b, t) * (1 - ramp(c, d, t));
 function ease(p) {
   p = max(0, min(1, p));
   return p * p * (3 - 2 * p);
@@ -80,13 +77,13 @@ function shapes() {
     geometry.add(g);
     return g;
   }
-  const sphere = own(new THREE.SphereGeometry(1, 28, 20));
-  const small = own(new THREE.SphereGeometry(1, 14, 10));
-  const ear = own(new THREE.SphereGeometry(1, 24, 18));
+  const sphere = own(new THREE.SphereGeometry(1, 18, 12));
+  const small = own(new THREE.SphereGeometry(1, 10, 7));
+  const ear = own(new THREE.SphereGeometry(1, 18, 13));
   const verts = ear.attributes.position;
   for (let i = 0; i < verts.count; i++) {
     const y = verts.getY(i),
-      width = 1 - 0.69 * y;
+      width = 1 - 0.62 * y;
     verts.setXYZ(i, verts.getX(i) * width, y, verts.getZ(i) * width);
   }
   ear.computeVertexNormals();
@@ -94,8 +91,8 @@ function shapes() {
     if (!mats.has(color)) {
       const material = new THREE.MeshPhongMaterial({
         color,
-        specular: 0x151117,
-        shininess: 15,
+        specular: 0x171727,
+        shininess: 26,
       });
       mats.set(color, material);
     }
@@ -124,7 +121,7 @@ function contact(scene) {
   const ctx = disc.getContext("2d");
   const blur = ctx.createRadialGradient(48, 48, 0, 48, 48, 48);
   blur.addColorStop(0, "#24203c85");
-  blur.addColorStop(0.5, "#24203c42");
+  blur.addColorStop(0.46, "#24203c54");
   blur.addColorStop(1, "#24203c00");
   ctx.fillStyle = blur;
   ctx.fillRect(0, 0, 96, 96);
@@ -141,46 +138,355 @@ function contact(scene) {
   return shadow;
 }
 
-function eyes(parent, shape, x, y, z, angle, iris, scale = 1) {
-  const sockets = [];
-  const closedLids = [];
-  const lid = shape.own(new THREE.TorusGeometry(3.9, 0.64, 6, 12, 1.9));
-  for (const side of [-1, 1]) {
-    const g = group(parent, x * side, y, z);
-    g.rotation.y = side * angle;
-    g.scale.setScalar(scale);
-    shape.oval(g, iris, 0, 0, 0, 4.3, 5.25, 1.68);
-    shape.oval(g, 0x291d31, 0, 0, 0.8, 3.55, 4.72, 1.65);
-    shape.oval(g, 0xffffff, -1.2, 1.8, 2.28, 1.09, 1.16, 0.49);
-    shape.oval(g, 0xffdbb6, 1.53, -1.8, 2.09, 0.5, 0.5, 0.3);
-    sockets.push(g);
+// Bake markings and a short fringe into local mesh coordinates. The
+// markings follow the coat as the head, chest and haunches articulate.
+function coat(shape, dark, part, segments, tufts) {
+  const geometry = shape.own(
+    new THREE.SphereGeometry(1, segments, segments / 2),
+  );
+  const p = geometry.attributes.position;
+  const color = new THREE.Color(),
+    light = new THREE.Color(dark ? 0x494859 : 0xffebc2),
+    mark = new THREE.Color(dark ? 0x11121a : 0xa94316);
+  const colors = [];
+  let seed = 397;
+  const sample = () =>
+    (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const a = abs(x),
+      noise = (sample() - 0.5) * 0.06;
+    let pale = 0,
+      band = 0,
+      occlusion = 1;
+    if (part === "face") {
+      // Broad cheekbones taper to a small chin below the whisker pads.
+      const contour =
+        1 +
+        0.07 * Math.exp(-((y + 0.27) ** 2) / 0.07) -
+        0.17 * ramp(-0.4, -1, y);
+      p.setX(i, x * contour);
+      const stripe = a - 0.24 * y * y + noise + 0.025 * sin(11 * y);
+      const forehead = max(
+        ramp(0.1, 0, abs(stripe - 0.17)),
+        ramp(0.09, 0, abs(stripe - 0.47)),
+        ramp(0.09, 0, a),
+      );
+      const temple = abs(y - 0.23 * (0.83 - z) + 0.12 + noise);
+      const cheek = max(
+        ramp(0.09, 0, temple),
+        ramp(0.105, 0, abs(temple - 0.23)),
+      );
+      band = max(
+        forehead * ramp(0.25, 0.58, y),
+        cheek * ramp(0.71, 0.94, a) * ramp(-0.4, 0.4, z),
+      );
+      pale = max(
+        ramp(-0.1, -0.72, y + noise) * ramp(0, 0.8, z),
+        0.45 * ramp(0.19, 0.02, a) * ramp(0.04, -0.28, y) * ramp(0.68, 1, z),
+      );
+      const socket = Math.hypot(a - 0.43, y + 0.05);
+      occlusion = 1 - 0.45 * ramp(0.37, 0.15, socket) * ramp(0.45, 0.87, z);
+      pale = max(
+        pale,
+        0.54 * gate(0.24, 0.32, 0.38, 0.53, socket) * ramp(0.4, 0.97, z),
+      );
+    } else if (part === "body") {
+      // Torso-local +Y points toward the chest, -Z toward the spine.
+      const axis = y + 0.07 * sin(8 * z + 5 * y) + noise;
+      band =
+        ramp(0.068, 0.015, abs(((axis + 0.9) % 0.31) - 0.15)) *
+        ramp(0.55, -0.05, z);
+      pale = ramp(0.26, 0.82, z + noise);
+      occlusion = 1 - 0.31 * ramp(0.28, 0.82, y) - 0.25 * ramp(0.4, 0.91, z);
+      p.setX(i, x * (1 - 0.07 * cos(y * 5)));
+    } else if (part === "neck") {
+      pale = ramp(-0.15, 0.62, z + noise);
+      occlusion = 0.9 - 0.39 * ramp(-0.4, 0.82, y);
+    } else {
+      band = max(
+        ramp(0.17, 0.012, abs(y - 0.28 + noise + 0.05 * sin(x * 5))),
+        ramp(0.14, 0.012, abs(y + 0.18 + noise - 0.1 * z)),
+      );
+      pale = 0.5 * ramp(-0.38, -0.94, y);
+      occlusion = 0.78 + 0.22 * ramp(0.87, 0.14, y);
+      p.setX(i, x * (1 + 0.17 * y));
+    }
+    color
+      .set(dark ? 0x262634 : 0xf58b39)
+      .lerp(light, pale * (dark ? 0.45 : 1))
+      .lerp(mark, band * (dark ? 0.3 : 0.83))
+      .multiplyScalar(occlusion * (0.86 + sample() * 0.24));
+    colors.push(color.r, color.g, color.b);
+  }
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  const fur = shape.material(0xffffff);
+  fur.vertexColors = true;
+  const mesh = new THREE.Mesh(geometry, fur);
+  if (!tufts) return mesh;
+  const vertices = [],
+    normals = [],
+    tips = [];
+  const n = new THREE.Vector3(),
+    q = new THREE.Vector3(),
+    v = new THREE.Vector3(),
+    u = new THREE.Vector3();
+  for (let i = 0; i < tufts; i++) {
+    const row = Math.acos(sample() * 2 - 1) / PI;
+    const j =
+      Math.floor((row * segments) / 2) * (segments + 1) +
+      Math.floor(sample() * segments);
+    q.fromBufferAttribute(p, j);
+    if (part === "face" && q.z > 0.44) continue;
+    n.copy(q).normalize();
+    u.set((sample() - 0.5) * 0.6, -1, part === "face" ? -0.6 : 0.2);
+    v.crossVectors(u, n).normalize();
+    u.crossVectors(n, v);
+    const w = 0.013 + 0.023 * sample(),
+      h = 0.02 + 0.037 * sample();
+    const a = colors[3 * j],
+      b = colors[3 * j + 1],
+      c = colors[3 * j + 2];
+    for (const k of [-1, 1, 0]) {
+      const s = k ? 0.989 : 1 + h,
+        t = k ? 0 : 0.06 + sample() * 0.045;
+      vertices.push(
+        q.x * s + k * w * v.x + t * u.x,
+        q.y * s + k * w * v.y + t * u.y,
+        q.z * s + k * w * v.z + t * u.z,
+      );
+      normals.push(n.x, n.y, n.z);
+      const tint = k ? 1 : 1.19;
+      tips.push(a * tint, b * tint, c * tint);
+    }
+  }
+  const hair = shape.own(new THREE.BufferGeometry());
+  hair.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  hair.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  hair.setAttribute("color", new THREE.Float32BufferAttribute(tips, 3));
+  mesh.add(new THREE.Mesh(hair, fur));
+  return mesh;
+}
+
+function whiskers(shape, dark) {
+  const vertices = [],
+    indices = [];
+  for (const sign of [-1, 1]) {
+    for (let j = 0; j < 3; j++) {
+      const start = vertices.length / 3;
+      for (let k = 0; k <= 10; k++) {
+        const t = k / 10;
+        const x = sign * (4.3 + t * (17 - j * 1.5));
+        const y = -4.8 - j * 0.74 + (3.6 - 2.2 * j) * t - 3.3 * t * t;
+        const z = 17 - 7 * t - 5 * t * t;
+        const w = 0.19 - 0.13 * t;
+        vertices.push(x, y - w, z, x, y + w, z);
+        if (k) {
+          const a = start + 2 * k;
+          indices.push(a - 2, a - 1, a, a, a - 1, a + 1);
+        }
+      }
+    }
+  }
+  const geo = shape.own(new THREE.BufferGeometry());
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  return new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+      color: dark ? 0xe1dae1 : 0x855138,
+      side: THREE.DoubleSide,
+    }),
+  );
+}
+
+function eyes(head, shape, dark) {
+  const sockets = [],
+    lids = [];
+  const lid = shape.own(new THREE.TorusGeometry(3.4, 0.4, 8, 16, 1.91));
+  const iris = shape.own(new THREE.SphereGeometry(1, 22, 14));
+  const tint = new THREE.Color(),
+    shade = new THREE.Color(dark ? 0xa24709 : 0x0d5b53),
+    colors = [];
+  const pos = iris.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i),
+      y = pos.getY(i);
+    const edge = ramp(0.74, 1, Math.hypot(x, y));
+    tint
+      .set(dark ? 0xffd34f : 0x6bd6b7)
+      .lerp(shade, ramp(-0.86, 0.77, y))
+      .multiplyScalar(
+        (1 - 0.6 * edge) * (0.94 + 0.1 * cos(Math.atan2(y, x) * 38)),
+      );
+    colors.push(tint.r, tint.g, tint.b);
+  }
+  iris.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  for (const sign of [-1, 1]) {
+    const socket = group(head, sign * 6.95, -0.4, 12.35);
+    socket.rotation.set(0.02, sign * 0.46, sign * 0.1, "YXZ");
+    const eye = group(socket);
+    shape.oval(eye, 0x12111a, 0, 0.11, 0, 3.98, 4.25, 1.64);
+    shape.oval(eye, 0xffffff, 0, 0, 0.41, 3.66, 3.82, 1.51, iris);
+    shape.oval(eye, 0x11111a, -sign * 0.14, 0.24, 1.23, 2.29, 3.35, 1.12);
+    shape.oval(eye, 0xfffffd, -0.94, 1.53, 2.23, 0.82, 0.91, 0.31);
+    shape.oval(eye, 0xfff8e9, 0.94, -1.39, 2.11, 0.37, 0.35, 0.2);
     const line = shape.oval(
-      parent,
-      iris === 0xffcc41 ? iris : ink,
-      x * side,
-      y + 2.2,
-      z + 0.98,
-      scale,
-      scale,
-      scale,
+      socket,
+      dark ? 0x080810 : 0x603420,
+      0,
+      2,
+      1.26,
+      1,
+      0.71,
+      1,
       lid,
     );
-    line.rotation.set(0, side * angle, -PI / 2 - 0.95, "YXZ");
-    closedLids.push(line);
+    line.rotation.z = -PI / 2 - 0.96;
+    sockets.push(eye);
+    lids.push(line);
   }
   return (closed) => {
     for (const eye of sockets) {
-      eye.visible = closed < 0.86;
-      eye.scale.y = scale * (1 - closed * 0.9);
+      eye.visible = closed < 0.88;
+      eye.scale.y = 1 - closed * 0.93;
     }
-    for (const lid of closedLids) lid.visible = closed >= 0.86;
+    for (const line of lids) line.visible = closed >= 0.88;
   };
 }
 
-// Refit a fixed tube to an animated tail centerline. The final rings close
-// like a hemisphere and carry the brush tip color around the bend.
-function makeTail(body, shape, fur, tip, dog) {
-  const rings = 26,
+function makeHead(body, shape, dark) {
+  const head = group(body),
+    ears = [];
+  const skull = coat(shape, dark, "face", 72, 1600);
+  skull.scale.set(16.3, 14, 13.75);
+  head.add(skull);
+  const muzzle = dark ? 0x32303a : 0xffecc8;
+  const nose = dark ? 0x151320 : 0xc65e59;
+  const whisker = whiskers(shape, dark);
+  head.add(whisker);
+  const chin = group(head, 0, -7.25, 13.28);
+  shape.oval(chin, muzzle, 0, -0.91, 0, 3.37, 1.94, 2.74);
+  const mouth = group(head, 0, -6.82, 14.35);
+  shape.oval(mouth, 0x35121a, 0, 0, 0, 3, 3.3, 1.71);
+  shape.oval(mouth, rose, 0, -1.18, 1.21, 1.96, 1.53, 1.01);
+  for (const s of [-1, 1]) {
+    const ear = group(head, s * 9.4, 8, -0.7);
+    const outer = shape.oval(
+      ear,
+      dark ? 0x262431 : 0xe67c31,
+      0,
+      3.6,
+      0,
+      6.85,
+      11.75,
+      4.1,
+      shape.ear,
+    );
+    outer.rotation.y = s * 0.3;
+    const inner = shape.oval(
+      ear,
+      dark ? 0x965d70 : 0xf4a58a,
+      0,
+      4.7,
+      1.91,
+      4.8,
+      8.5,
+      2.46,
+      shape.ear,
+    );
+    inner.rotation.y = s * 0.3;
+    shape.oval(
+      ear,
+      dark ? 0x744050 : 0xe28273,
+      0,
+      4.85,
+      2.73,
+      3.14,
+      5.1,
+      1.9,
+      shape.ear,
+    ).rotation.y = s * 0.3;
+    ears.push(ear);
+    shape.oval(head, muzzle, s * 2.69, -4.7, 13.54, 3.93, 3.06, 3.51);
+    for (let i = 0; i < 3; i++)
+      shape.oval(
+        head,
+        dark ? 0x11121d : 0xb67454,
+        s * (3.3 + i * 0.77),
+        -5.12 + 0.64 * (i % 2),
+        16.95 - i * 0.15,
+        0.22,
+        0.22,
+        0.19,
+      );
+  }
+  const snout = shape.oval(
+    head,
+    nose,
+    0,
+    -3.36,
+    16.99,
+    1.73,
+    1.45,
+    1.22,
+    shape.ear,
+  );
+  snout.rotation.z = PI;
+  shape.oval(
+    head,
+    dark ? 0x574b59 : 0xffaca0,
+    -0.51,
+    -2.84,
+    18.04,
+    0.47,
+    0.2,
+    0.13,
+  );
+  const blink = eyes(head, shape, dark);
+  return (
+    height,
+    z,
+    beat,
+    bob,
+    rest,
+    happy,
+    call,
+    nod,
+    pitch,
+    tilt,
+    fold,
+    canBlink,
+  ) => {
+    head.position.set(0, height, z);
+    head.rotation.set(
+      pitch - 0.19 + 0.03 * bob - 0.25 * call + 0.14 * rest,
+      nod,
+      0.035 * sin(beat) + happy * 0.26 + tilt,
+      "YXZ",
+    );
+    for (let i = 0; i < ears.length; i++) {
+      const twitch = ramp(0.79, 1, sin(beat * 2 + i * 0.8));
+      ears[i].rotation.set(
+        0.08 * sin(beat + i) + fold * 0.63,
+        (i ? 1 : -1) * 0.12,
+        (i ? 1 : -1) * (-0.29 - 0.16 * twitch - 0.22 * rest - 0.41 * fold),
+      );
+    }
+    blink(max(rest, happy, canBlink ? ramp(0.968, 0.993, sin(beat - 1.4)) : 0));
+    mouth.visible = call > 0.03;
+    mouth.scale.y = 0.18 + 0.84 * call;
+    chin.position.y = -7.25 - 2.1 * call;
+    whisker.rotation.x = 0.02 * bob + 0.03 * call;
+  };
+}
+// Parallel transport a radial frame down the tail so a curled tip cannot
+// flip its rings. Only vertex positions and normals change during playback.
+function makeTail(body, shape, dark) {
+  const rings = 36,
     sides = 12;
   const g = shape.own(new THREE.BufferGeometry());
   const points = new THREE.BufferAttribute(
@@ -190,9 +496,15 @@ function makeTail(body, shape, fur, tip, dog) {
   points.setUsage(THREE.DynamicDrawUsage);
   const colors = [],
     indices = [];
-  const color = new THREE.Color();
+  const color = new THREE.Color(),
+    mark = new THREE.Color(dark ? 0x10121b : 0xa54315);
   for (let i = 0; i <= rings; i++) {
-    color.set(i >= 20 ? tip : fur);
+    const t = i / rings;
+    const stripe = ramp(0.05, 0.77, cos(t * 28));
+    color
+      .set(dark ? 0x262634 : 0xf58b39)
+      .lerp(mark, dark ? 0.24 * stripe : stripe * 0.94);
+    if (!dark && i > 31) color.set(0xffebc2);
     for (let j = 0; j < sides; j++) {
       colors.push(color.r, color.g, color.b);
       if (i === rings) continue;
@@ -204,39 +516,42 @@ function makeTail(body, shape, fur, tip, dog) {
   g.setIndex(indices);
   g.setAttribute("position", points);
   g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  const mat = shape.material(0xfefefe);
-  mat.vertexColors = true;
-  const mesh = new THREE.Mesh(g, mat);
+  const mesh = new THREE.Mesh(g, shape.material(0xffffff));
   mesh.frustumCulled = false;
   body.add(mesh);
   const path = Array.from({ length: rings + 1 }, () => new THREE.Vector3());
   const tangent = new THREE.Vector3(),
     u = new THREE.Vector3(),
     v = new THREE.Vector3();
-  return (hipY, hipZ, phase, rest, run) => {
-    const wag = sin(phase) * (dog ? 13 : 6);
+  return (hipY, hipZ, phase, curl, run, bend) => {
     for (let i = 0; i <= rings; i++) {
       const t = i / rings;
-      const side = (wag + 4 * sin(phase - 3 * t)) * t * t;
-      const rise = dog ? 20 * t : 26 * t + 2 * sin(phase + 3 * t) * t;
-      const sweep = dog ? 19 * sin(t * 2.38) : 18 * sin(t * 2.15);
+      const flick = sin(phase * 2 - 3 * t);
+      const side = 11 * t * t * sin(phase - t) + 7 * t + bend * 11 * t;
+      const rise = 2 + 31 * t + 2 * sin(phase + t * 3) * t - 28 * run * t;
+      const sweep = 17 * sin(2.73 * t) + 14 * run * t * t + 3 * t * t * flick;
+      const wrap = sin(t * 2.05);
       path[i].set(
-        side + rest * 19 * t,
-        hipY + 2 + (1 - rest) * rise - rest * 5 * t - run * (dog ? 7 : 20) * t,
-        hipZ - 5 - sweep + rest * 22 * t * t - run * (dog ? 0 : 12) * t * t,
+        side * (1 - curl) + curl * 18 * wrap,
+        hipY +
+          rise * (1 - curl) +
+          curl * (1 - (hipY - 3.4) * ramp(0, 0.58, t) + t * t * flick * 0.5),
+        hipZ -
+          7 -
+          sweep * (1 - curl) +
+          curl * (-8.9 * sin(t * 4.2) + 19 * t * t),
       );
     }
+    u.set(1, 0, 0);
     for (let i = 0; i <= rings; i++) {
       tangent
         .subVectors(path[min(i + 1, rings)], path[max(0, i - 1)])
         .normalize();
-      u.set(1, 0, 0);
       v.crossVectors(tangent, u).normalize();
       u.crossVectors(v, tangent);
       const t = i / rings;
       const radius =
-        (dog ? 5.8 + sin(t * PI) * 1.5 : 4.6 - 1.1 * t) *
-        Math.sqrt(1 - max(0, (i - rings + 4) / 4) ** 2);
+        (4.31 - 1.25 * t) * sqrt(1 - max(0, (i - rings + 4) / 4) ** 2);
       for (let j = 0; j < sides; j++) {
         const x = cos((TAU * j) / sides) * radius,
           y = sin((TAU * j) / sides) * radius;
@@ -254,232 +569,210 @@ function makeTail(body, shape, fur, tip, dog) {
   };
 }
 
-function makeHead(body, shape, pet) {
-  const { oval } = shape;
-  const dog = pet === 3,
-    dark = pet === 1,
-    calico = pet === 2;
-  const [fur, mark] = coats[pet];
-  const head = group(body),
-    ears = [];
-  oval(head, fur, 0, 0, 0, 20.5, 17.8, 17.5);
-  if (pet === 0) {
-    for (let i = -1; i <= 1; i++) {
-      const stripe = oval(
-        head,
-        mark,
-        5 * i,
-        12,
-        11.3 - i * i * 0.6,
-        1.6,
-        5.2,
-        1.46,
-      );
-      stripe.rotation.x = -0.79;
-      stripe.rotation.z = i * 0.13;
-    }
-  }
-  if (calico) {
-    oval(head, mark, -10.2, 4, 8.1, 9.1, 10.4, 7.75);
-    oval(head, 0xf89236, 9.35, 8, 5, 9.85, 8.8, 8.05);
-  }
-  for (const s of [-1, 1]) {
-    const ear = group(head, s * (dog ? 17 : 12), dog ? 9 : 12, dog ? 1 : -1);
-    if (dog) {
-      oval(ear, mark, 3 * s, -9, 1, 7.8, 13.6, 8.7).rotation.z = s * 0.16;
-    } else {
-      oval(
-        ear,
-        calico ? (s > 0 ? 0xff953f : mark) : fur,
-        0,
-        3,
-        0,
-        7.5,
-        12.6,
-        5.6,
-        shape.ear,
-      );
-      oval(
-        ear,
-        dark ? 0xab6c83 : 0xff8975,
-        0,
-        4,
-        2.35,
-        4.75,
-        8.9,
-        3.5,
-        shape.ear,
-      );
-    }
-    ears.push(ear);
-    oval(
-      head,
-      dark ? 0xc47488 : 0xff8975,
-      s * 12,
-      -5,
-      12.8,
-      2.75,
-      1.24,
-      1,
-    ).rotation.y = s * 0.62;
-  }
-  const blink = eyes(
-    head,
-    shape,
-    8.55,
-    0.32,
-    15.72,
-    0.44,
-    dark ? 0xffcc41 : milk,
-  );
-  const muzzle = dark ? 0x575161 : milk;
-  const mouth = group(head, 0, -7.2, 16.5);
-  oval(mouth, ink, 0, 0, 0, 3.2, 3.95, 1.6);
-  oval(mouth, rose, 0, -1.9, 0.81, 2.1, 2.4, 1.13);
-  for (const s of [-1, 1])
-    oval(head, muzzle, s * 2.35, -4, 16.64, 3.65, 3.15, 3.02);
-  oval(
-    head,
-    dark ? 0xff9390 : ink,
-    0,
-    -2.73,
-    19.5,
-    dog ? 3.2 : 1.94,
-    dog ? 2.5 : 1.35,
-    dog ? 2 : 1.17,
-  );
-  return (height, z, beat, bob, rest, happy, call, nod, run, canBlink) => {
-    head.position.set(0, height, z);
-    head.rotation.set(
-      -0.19 + 0.04 * bob - 0.28 * call + 0.21 * rest - 0.095 * run,
-      nod,
-      0.05 * sin(beat) + happy * 0.25,
-    );
-    for (let i = 0; i < ears.length; i++) {
-      const sign = i === 0 ? -1 : 1;
-      ears[i].rotation.z =
-        sign *
-        (dog
-          ? 0.14 + 0.3 * run + 0.15 * bob
-          : -0.29 - 0.09 * sin(beat + i) - 0.45 * rest);
-      ears[i].rotation.x = dog ? 0.08 + 0.23 * bob : 0.08 * sin(beat * 2 + i);
-    }
-    blink(
-      max(rest, happy, canBlink ? ease((sin(beat - 1.4) - 0.969) * 34) : 0),
-    );
-    mouth.visible = dog || call > 0.015;
-    mouth.scale.y = dog ? 0.49 + 0.48 * call : 0.95 * call;
-  };
-}
-
-function link(oval, y1, z1, y2, z2, radius, extra) {
+function link(mesh, y1, z1, y2, z2, radius, extra) {
   const dy = y2 - y1,
     dz = z2 - z1;
-  oval.position.y = (y1 + y2) * 0.5;
-  oval.position.z = (z1 + z2) * 0.5;
-  oval.rotation.x = Math.atan2(dz, dy);
-  oval.scale.set(radius, Math.hypot(dy, dz) * 0.5 + extra, radius);
+  mesh.position.y = (y1 + y2) * 0.5;
+  mesh.position.z = (z1 + z2) * 0.5;
+  mesh.rotation.x = Math.atan2(dz, dy);
+  mesh.scale.set(radius, Math.hypot(dy, dz) * 0.5 + extra, radius);
 }
-
-function makeLeg(body, shape, pet, side, front, shadow, mix) {
+function makeLeg(body, shape, dark, side, front, shadow, mix, legMesh) {
   const index = (front ? 2 : 0) + Number(side > 0);
-  const xKey = "stride" + index,
-    yKey = "lift" + index,
-    pawKey = "paw" + index;
-  const { oval } = shape;
-  const fur = coats[pet][0];
-  const leg = group(body, side * 8.25);
+  const strideKey = "stride" + index,
+    liftKey = "lift" + index,
+    raisedKey = "raised" + index,
+    strikeKey = "strike" + index;
+  const leg = group(body, side * 6.9);
   const footprint = shadow.clone();
   footprint.material = shadow.material.clone();
-  footprint.scale.set(9, 10, 1);
+  footprint.scale.set(8, 9, 1);
   leg.add(footprint);
-  const thigh = oval(leg, fur, 0, 0, 0, 7, 8, 7);
-  const shin = oval(leg, fur, 0, 0, 0, 5, 7, 5);
-  const paw = group(leg);
-  const pads = group(paw);
-  oval(paw, pet === 1 ? 0x302d40 : milk, 0, 0, 0, 5.5, 4.5, 6.35);
-  oval(pads, rose, 0, -4, 0, 2.1, 0.7, 2.12);
-  for (let i = -1; i <= 1; i++)
-    oval(pads, rose, i * 2.2, -3.65, 3 - i * i * 0.49, 0.8, 0.62, 0.88);
-  return (height, z, step, walk, run, sit, rest, reach, raised, roll) => {
-    const offset = side < 0 ? PI : 0;
-    const a = step + offset + (front ? 0 : PI * 0.85);
-    const gallop = step + (front ? 0 : PI) + side * 0.37;
-    const stride = mix(xKey, cos(a) * walk * 8 + sin(gallop) * run * 11);
+  const upper = legMesh.clone(),
+    lower = legMesh.clone();
+  leg.add(upper, lower);
+  const fur = dark ? 0x252532 : 0xf7a24e;
+  const paw = group(leg),
+    pads = group(paw);
+  const pawColor = dark ? 0x21212b : milk;
+  shape.oval(paw, pawColor, 0, 0.42, 0, 4.48, 3.65, 4.9);
+  shape.oval(pads, rose, 0, -3.1, 0, 1.91, 0.51, 1.78);
+  for (let i = -1; i <= 1; i++) {
+    const depth = 3.42 - i * i * 0.57;
+    shape.oval(paw, pawColor, i * 2.01, -0.43, depth, 1.98, 2.74, 2.48);
+    shape.oval(pads, rose, i * 1.96, -3, depth, 0.87, 0.55, 0.88);
+  }
+  const elbow = shape.oval(leg, fur, 0, 0, 0, 4.26, 4.31, 4.29);
+  const up = new THREE.Vector3(0, 1, 0),
+    dir = new THREE.Vector3();
+  const impact = group(leg);
+  if (front)
+    for (let i = 0; i < 7; i++) {
+      const angle = (TAU * i) / 7;
+      shape.oval(
+        impact,
+        dark ? 0xfcaa22 : 0xe25926,
+        9 * sin(angle),
+        1,
+        9 * cos(angle),
+        0.62,
+        0.78,
+        2.65,
+      ).rotation.y = angle;
+    }
+  function bone(mesh, x1, y1, z1, x2, y2, z2, radius, extra) {
+    mesh.position.set((x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5);
+    dir.set(x1 - x2, y1 - y2, z1 - z2);
+    mesh.scale.set(radius, dir.length() * 0.5 + extra, radius);
+    mesh.quaternion.setFromUnitVectors(up, dir.normalize());
+  }
+  return (
+    height,
+    z,
+    step,
+    walk,
+    run,
+    sit,
+    rest,
+    reach,
+    raised,
+    strike,
+    tuck,
+    airborne,
+    contactPhase,
+    fallen,
+  ) => {
+    // Cat walk is a four-beat lateral sequence. In the gallop each pair
+    // lands together with a slight lead from one side.
+    const a = step + (side < 0 ? PI : 0) + (front ? 0 : PI * 0.61);
+    const gallop = step + (front ? 0 : PI) + side * 0.32;
+    const stride = mix(strideKey, cos(a) * walk * 9 + sin(gallop) * run * 11.8);
     const lift = mix(
-      yKey,
+      liftKey,
       max(0, -sin(a)) * walk * 5 + max(0, cos(gallop)) * run * 7,
     );
-    raised = mix(pawKey, raised);
-    const y = 4.5 + lift + raised * 24;
+    raised = mix(raisedKey, raised);
+    strike = mix(strikeKey, strike);
+    const y = 3.27 + lift + raised * 31 + tuck * 13 + airborne;
     const foot =
       z +
       stride +
       1.5 +
-      (front ? reach * 14 + rest * 9 + raised * 22 : sit * 7 + rest * 4);
+      (front
+        ? reach * 14 + rest * 8 + raised * 13 + strike * 19 - tuck * 5
+        : sit * 6 + rest * 4 + tuck * 6 - reach * 5);
     const kneeZ =
-      (z + foot) / 2 + (front ? -1 : 1) * (1.8 + lift * 0.35 + rest * 3);
-    const kneeY = (height + y) * 0.5 - 5 * raised;
-    link(thigh, height, z, kneeY, kneeZ, front ? 5.88 : 7.42, 5.1);
-    link(shin, kneeY, kneeZ, y, foot, 5.15, 4);
-    paw.position.set(0, y, foot);
-    pads.visible = raised > 0.32;
-    footprint.visible = raised < 0.2 && !roll;
-    footprint.position.set(0, 0.03, foot);
-    footprint.material.opacity = 0.88 * max(0, 1 - (lift + raised * 24) / 6);
-    paw.rotation.x = -1.89 * raised - 0.08 * lift;
+      (z + foot) / 2 +
+      (front ? -1 : 1) * (2.25 + lift * 0.46 + rest * 3 + sit * 1.7 + tuck * 3);
+    const kneeY = (height + y) * 0.5 - 5 * raised + 1.4 * strike;
+    const spread = side * (13 * raised - 1.4 * strike + reach * 1.25);
+    const mid = spread * 0.44;
+    bone(
+      upper,
+      0,
+      height,
+      z,
+      mid,
+      kneeY,
+      kneeZ,
+      front ? 5.08 : 6.8,
+      front ? 4.8 : 6.5,
+    );
+    bone(lower, mid, kneeY, kneeZ, spread, y, foot, 3.91, 3.82);
+    elbow.position.set(mid, kneeY, kneeZ);
+    paw.position.set(spread, y, foot);
+    impact.visible = contactPhase > 0.47 && contactPhase < 0.81;
+    if (impact.visible) {
+      const fade = gate(0.47, 0.54, 0.64, 0.81, contactPhase);
+      const radius = 0.8 + 0.6 * ramp(0.47, 0.81, contactPhase);
+      impact.position.set(spread, 1, foot);
+      impact.scale.set(radius, 1, radius);
+      for (const ray of impact.children)
+        ray.scale.set(0.62 * fade, 0.78 * fade, 2.65 * fade);
+    }
+    pads.visible = raised > 0.32 || tuck > 0.2;
+    footprint.visible = y < 9 && tuck < 0.05 && !fallen;
+    footprint.position.set(spread, 0.03, foot);
+    footprint.material.opacity = 0.9 * ramp(9, 3.3, y);
+    paw.rotation.set(
+      -1.63 * raised - 0.08 * lift + 0.32 * tuck,
+      0,
+      side * 0.22 * raised,
+    );
   };
 }
 
-function mammal(body, shape, pet, shadow, mix) {
-  const [fur, mark] = coats[pet];
-  const torso = shape.oval(body, fur, 0, 0, 0, 14, 21, 14);
-  const neck = shape.oval(body, fur, 0, 0, 0, 11, 12, 11);
-  if (pet === 2) {
-    shape.oval(torso, mark, -0.57, -0.42, -0.52, 0.45, 0.33, 0.44);
-    shape.oval(torso, 0xf98c2d, 0.37, -0.31, -0.63, 0.62, 0.4, 0.4);
-  }
+function kitten(body, shape, dark, shadow, mix) {
+  const torso = coat(shape, dark, "body", 48, 800);
+  const neck = coat(shape, dark, "neck", 20, 250);
+  body.add(torso, neck);
+  const legMesh = coat(shape, dark, "leg", 16, 0);
   const legs = Array.from({ length: 4 }, (_, i) =>
-    makeLeg(body, shape, pet, i % 2 ? 1 : -1, i >= 2, shadow, mix),
+    makeLeg(body, shape, dark, i % 2 ? 1 : -1, i >= 2, shadow, mix, legMesh),
   );
-  const head = makeHead(body, shape, pet);
-  const tail = makeTail(
-    body,
-    shape,
-    pet === 2 ? 0xf49a50 : fur,
-    pet === 1 ? mark : milk,
-    pet === 3,
-  );
-  return (action, step, pulse, rest, clock, live) => {
-    const walk = Number(action === WALK),
-      run = Number(action === RUN);
+  const head = makeHead(body, shape, dark);
+  const tail = makeTail(body, shape, dark);
+  return (action, step, pulse, rest, clock, live, tuck, turn, bend) => {
+    const p = step / TAU;
+    const circling =
+      action === SPIN
+        ? gate(0, 0.1, 0.44, 0.56, p)
+        : action === PURR
+          ? pulse * 0.65
+          : 0;
+    const walk = action === WALK ? 1 : circling;
+    const run = Number(action === RUN);
+    const gait = circling ? step * 3 : step;
     const running = mix("running", run);
     const sit = mix("sit", Number(action === SIT || action === LOADING));
-    const reach = mix("reach", action === STRETCH ? pulse : 0);
-    const happy = mix("happy", action === PURR ? pulse : 0),
-      call = mix("call", action === MEOW ? pulse : 0);
+    const reach = mix(
+      "reach",
+      action === STRETCH ? gate(0, 0.4, 0.63, 1, p) : 0,
+    );
+    const happy = mix("happy", action === PURR ? pulse : 0);
+    const call = mix(
+      "call",
+      action === MEOW ? gate(0.06, 0.36, 0.58, 0.9, p) : 0,
+    );
+    const wind =
+      action >= PAW_LEFT && action <= PAW_BOTH
+        ? gate(0, 0.22, 0.3, 0.52, p)
+        : 0;
+    const slam =
+      action >= PAW_LEFT && action <= PAW_BOTH
+        ? gate(0.3, 0.51, 0.62, 0.92, p)
+        : 0;
+    const pull = mix("pull", wind);
+    const hit = mix("hit", slam);
     const bob = mix(
       "bob",
-      walk * sin(2 * step) + run * sin(step) + 0.2 * sin(clock),
+      walk * sin(2 * gait) + run * sin(step) + 0.21 * sin(clock),
     );
-    const hop = bob * 1.35 + mix("hop", run * (2 + 2 * sin(step)));
-    const p = step / TAU;
-    const tap = action >= PAW_LEFT && action <= PAW_BOTH;
-    const windup = tap ? ease(p / 0.23) * (1 - ease((p - 0.24) / 0.17)) : 0;
-    const impact = tap
-      ? ease((p - 0.29) / 0.14) * (1 - ease((p - 0.45) / 0.34))
-      : 0;
-    const shift = mix("shift", windup * 3 - impact * 7);
-    const hip = 19 + hop - sit * 7 - rest * 7 + reach * 3;
+    const flight = mix("flight", run * max(0, sin(step + 0.43)) * 5);
+    const jump = action === SPIN ? gate(0.33, 0.46, 0.47, 0.58, p) * 6 : 0;
+    const hop = flight + jump + (action === PAW_BOTH ? 4.8 * pull : 0);
+    const hip =
+      23 + hop + 1.7 * bob - sit * 11 - rest * 11 + reach * 3 - tuck * 4;
     const chest =
-      20 + shift + hop + sin(clock) * 0.56 + sit * 3 - rest * 8 - reach * 8;
-    const hipZ = -10 + sit * 5,
-      chestZ = 10 - sit * 5;
-    const height = chest + 14 - rest * 5 - reach * 4 + 2 * call;
-    const z = chestZ + 4 + 3 * rest + 2 * reach;
-    link(torso, hip, hipZ, chest, chestZ, 14, 10);
-    link(neck, chest, chestZ, height, z, 11.8, 7);
-    tail(hip, hipZ, clock * (pet === 3 ? 3 : 1), rest, running);
+      24 +
+      hop -
+      0.7 * bob +
+      sin(clock) * 0.53 +
+      sit * 3 -
+      rest * 12 -
+      reach * 12 +
+      pull * 4 -
+      hit * 8 -
+      tuck * 5;
+    const hipZ =
+      -12 + sit * 4 + running * sin(step) * 3 - reach * 1.7 + tuck * 4;
+    const chestZ =
+      12 - sit * 8 - running * sin(step) * 2 + reach * 4 + hit * 3 - tuck * 4;
+    const height = chest + 13 - rest * 5 - reach * 7 + call * 2 - tuck * 6;
+    const z = chestZ + 5 + 2 * rest + 3 * reach + hit * 1.8 - tuck * 2;
+    link(torso, hip, hipZ, chest, chestZ, 12.35 + rest, 10.5);
+    link(neck, chest, chestZ, height, z, 10.32, 8.75);
+    tail(hip, hipZ, clock, max(sit, rest, tuck), running, bend);
     for (let i = 0; i < 4; i++) {
       const front = i >= 2;
       const strikes =
@@ -488,20 +781,28 @@ function mammal(body, shape, pet, shadow, mix) {
       legs[i](
         front ? chest : hip,
         front ? chestZ : hipZ,
-        step,
+        gait,
         walk,
         run,
         sit,
         rest,
-        reach + (strikes ? impact : 0),
-        strikes ? windup : 0,
-        action === ROLL,
+        reach,
+        strikes ? wind : 0,
+        strikes ? slam : 0,
+        tuck,
+        hop,
+        strikes ? p : 0,
+        action === SPIN && rest > 0.01,
       );
     }
     const nod = mix(
       "nod",
-      action === IDLE ? 0.2 * sin(clock) : 0.056 * cos(clock),
+      action === IDLE ? 0.19 * sin(clock) : 0.05 * cos(clock),
     );
+    const pitch =
+      -0.13 * pull + 0.41 * hit + 0.17 * reach + 0.78 * tuck - 0.08 * running;
+    const tilt =
+      (action === PAW_LEFT ? 1 : action === PAW_RIGHT ? -1 : 0) * 0.19 * pull;
     head(
       height,
       z,
@@ -510,90 +811,14 @@ function mammal(body, shape, pet, shadow, mix) {
       rest,
       happy,
       call,
-      nod,
-      running,
+      nod + turn,
+      pitch,
+      tilt,
+      tuck,
       live || action === IDLE || action === SIT,
     );
   };
 }
-
-function dragonfly(body, shape, mix) {
-  const { oval } = shape;
-  const teal = 0x14bba8;
-  const thorax = group(body);
-  oval(thorax, 0x088b92, 0, 0, 0, 8.1, 9.25, 10.5);
-  const head = group(thorax, 0, 6, 11.25);
-  oval(head, 0x35dfbd, 0, 0, 0, 14, 12, 12);
-  const wings = [];
-  for (const side of [-1, 1]) {
-    oval(head, 0xc6fff3, 8 * side, 3, 6.5, 7.3, 7.8, 7.4);
-    oval(head, rose, 8 * side, -4.6, 9.2, 2, 0.9, 1);
-    for (let row = 0; row < 2; row++) {
-      const wing = group(thorax, side * 4, 4, -row * 5);
-      const length = row ? 16 : 19;
-      const panel = oval(wing, 0x70d1ed, side * length, 0, 0, length, 2, 6);
-      panel.material.transparent = true;
-      panel.material.opacity = 0.73;
-      panel.material.depthWrite = false;
-      oval(wing, 0xc8fcff, side * length, 0.65, 0, length * 0.89, 1.62, 4.95);
-      oval(wing, 0xffffff, side * (length + 6), 2.12, 1.25, 4, 0.36, 1.1);
-      wings.push(wing);
-    }
-  }
-  const blink = eyes(head, shape, 8, 3, 13.34, 0.12, 0x144459, 0.9);
-  const mouth = oval(head, 0x143e47, 0, -4.5, 11.3, 2.7, 1.66, 1);
-  const beads = Array.from({ length: 8 }, (_, i) => {
-    const r = 4.3 - i * 0.24;
-    return oval(thorax, i % 2 ? teal : 0x097b86, 0, 0, 0, r, r, r * 1.16);
-  });
-  return (action, step, pulse, rest, clock, live) => {
-    const run = action === RUN;
-    const dive = mix("dive", action === STRETCH ? pulse : 0);
-    const wingBeat = live
-      ? clock * 11
-      : step * (action === IDLE ? 11 : run ? 3 : 4);
-    const flap = sin(wingBeat) * (1 - rest);
-    thorax.position.y =
-      32 +
-      sin(clock) * 3 -
-      17 * rest -
-      7 * dive -
-      mix("land", action === SIT ? 10 : 0);
-    thorax.rotation.x =
-      -0.47 +
-      0.08 * sin(clock) +
-      dive * 0.44 +
-      rest * 0.44 +
-      mix("rush", run ? 0.28 : 0);
-    head.rotation.x = 0.28 - 0.07 * sin(clock);
-    blink(
-      max(rest, action === PURR ? pulse : 0, ease((sin(clock) - 0.97) * 36)),
-    );
-    mouth.scale.y = 1.25 + (action === MEOW ? 3.4 * pulse : 0);
-    for (let i = 0; i < wings.length; i++) {
-      const side = i < 2 ? -1 : 1,
-        row = i % 2;
-      const reach =
-        action === PAW_BOTH || action === PAW_LEFT + Number(side > 0)
-          ? pulse
-          : 0;
-      wings[i].rotation.set(
-        0,
-        side * (row ? 0.56 : -0.16),
-        side * (0.5 + 0.33 * flap + 0.57 * reach - row * 0.54 - 0.18 * rest),
-        "YXZ",
-      );
-    }
-    for (let i = 0; i < beads.length; i++) {
-      beads[i].position.set(
-        i * 0.61 * sin(clock - i * 0.37),
-        -0.85 * i + 1.5 * sin(clock - i * 0.46),
-        -9 - 4 * i,
-      );
-    }
-  };
-}
-
 function symbols(scene, shape) {
   const dots = group(scene, 30, 59, 0);
   for (let i = 0; i < 8; i++) {
@@ -611,7 +836,21 @@ function symbols(scene, shape) {
     for (let s of [-1, 1]) shape.oval(z, ink, 0, 3 * s, 0, 4, 0.84, 0.84);
     shape.oval(z, ink, 0, 0, 0, 4.6, 0.8, 0.8).rotation.z = 0.75;
   }
+  const stars = group(scene, 0, 42, 0);
+  for (let index = 0; index < 3; index++) {
+    const angle = (index * TAU) / 3;
+    const star = group(stars, 20 * cos(angle), 0, 20 * sin(angle));
+    for (let k = 0; k < 3; k++)
+      shape.oval(star, 0xffbb18, 0, 0, 0, 3.4, 0.99, 0.87).rotation.z =
+        (k * PI) / 3;
+  }
   return (action, step, pulse) => {
+    const dizzy =
+      action === SPIN ? gate(0.47, 0.56, 0.78, 0.96, step / TAU) : 0;
+    stars.visible = dizzy > 0.01;
+    stars.scale.setScalar(dizzy);
+    stars.rotation.y = step * 3;
+    for (const star of stars.children) star.rotation.y = -stars.rotation.y;
     dots.visible = action === LOADING;
     dots.rotation.z = -step;
     sleep.visible = action === SLEEP;
@@ -629,40 +868,51 @@ export function createModel(canvas) {
     antialias: true,
   });
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-48, 48, 48, -48, 1, 320);
-  camera.position.set(0, 83, 150);
-  camera.lookAt(0, 31, 0);
-  const light = new THREE.DirectionalLight(0xfff6ea, 2.06);
+  const camera = new THREE.OrthographicCamera(-51, 51, 51, -51, 1, 320);
+  camera.position.set(0, 79, 150);
+  camera.lookAt(0, 30, 0);
+  const light = new THREE.DirectionalLight(0xfff7ec, 2.38);
   light.position.set(-4, 7, 5);
-  const rim = new THREE.DirectionalLight(0xfff6dc, 2.28);
+  const rim = new THREE.DirectionalLight(0xfff7fc, 3.2);
   rim.position.set(3, 4, -5);
-  scene.add(light, rim, new THREE.HemisphereLight(0xfffaff, 0xffdddb, 1.78));
+  scene.add(light, rim, new THREE.HemisphereLight(0xf9f8ff, 0xe8c7b8, 1.32));
   const shape = shapes(),
     shadow = contact(scene),
     fx = symbols(scene, shape);
-  const pivot = group(scene, 0, 30, 0);
+  const pivot = group(scene),
+    axis = group(pivot),
+    roll = group(axis, 0, 18, 0);
   const { begin, mix } = createBlend();
   const pets = [];
-  let active;
-  function draw(pet, action, phase, time, facing, look, live = false) {
+  let active,
+    heading = 0,
+    previousTime = 0,
+    previousPet = -1;
+  function draw(
+    pet,
+    action,
+    phase,
+    time,
+    facing,
+    look,
+    live = false,
+    rollSign = 1,
+  ) {
     begin(pet, action, time, live);
     if (!pets[pet]) {
-      const body = group(pivot, 0, -30, 0);
-      pets[pet] = {
-        body,
-        pose:
-          pet === 4
-            ? dragonfly(body, shape, mix)
-            : mammal(body, shape, pet, shadow, mix),
-      };
+      const body = group(roll, 0, -18, 0);
+      pets[pet] = { body, pose: kitten(body, shape, pet === 1, shadow, mix) };
     }
     if (active !== pets[pet]) {
       if (active) active.body.visible = false;
       active = pets[pet];
       active.body.visible = true;
     }
-    const step = phase * TAU,
-      pulse = sin(phase * PI);
+    const step = TAU * phase,
+      pulse = sin(PI * phase);
+    const tumble = action === ROLL ? gate(0, 0.23, 0.78, 1, phase) : 0;
+    const spin = action === SPIN;
+    const fallen = spin ? gate(0.44, 0.58, 0.75, 0.96, phase) : 0;
     const rest =
       action === SLEEP
         ? 1
@@ -670,22 +920,46 @@ export function createModel(canvas) {
           ? ease(phase)
           : action === WAKE
             ? 1 - ease(phase)
-            : action === SPIN
-              ? ease((phase - 0.55) * 5) * ease((1 - phase) * 6)
-              : 0;
-    const turning = action === SPIN ? 2 : action === PURR ? 1 : 0;
-    const angle = Math.atan2(facing, look) + turning * TAU * ease(phase);
-    active.body.rotation.y = angle;
-    const tumble = action === ROLL ? pulse : 0;
+            : fallen * 0.7;
+    const yaw = Math.atan2(facing, look);
+    const dt = time - previousTime;
+    const delta = yaw - heading;
+    const difference = Math.atan2(sin(delta), cos(delta));
+    if (live && previousPet === pet && dt >= 0 && dt < 0.4)
+      heading += difference * (1 - Math.exp(-dt * 25));
+    else heading = yaw;
+    previousTime = time;
+    previousPet = live ? pet : -1;
+    const lead = live
+      ? max(
+          -0.46,
+          min(
+            0.46,
+            yaw - heading === 0
+              ? 0
+              : Math.atan2(sin(yaw - heading), cos(yaw - heading)),
+          ),
+        )
+      : 0;
+    const turns = spin
+      ? 2 * TAU * ramp(0, 0.52, phase)
+      : action === PURR
+        ? TAU * ease(phase)
+        : 0;
+    axis.rotation.y = heading + turns;
+    // Tuck the paws and curve the spine as the kitten rolls over one
+    // shoulder. The floor shadow stays behind while the torso turns.
+    roll.rotation.z = fallen * 1.44 - 0.27 * tumble * sin(step) * rollSign;
+    roll.position.y = 18 - 3 * fallen;
     pivot.rotation.z =
-      action === ROLL ? -step : action === SPIN ? 0.18 * sin(step * 2) : 0;
-    pivot.position.y = 30 + 6 * tumble;
-    pivot.scale.setScalar(1 - 0.18 * tumble);
-    shadow.rotation.z = angle;
-    shadow.scale.set(pet === 4 ? 20 : 26, pet === 4 ? 21 : 36, 1);
-    shadow.material.opacity = (pet === 4 ? 0.42 : 1) - 0.33 * tumble;
-    // A continuous secondary clock keeps ear, blink and tail phases intact
-    // across live gait changes. Inspection always samples the specified pose.
+      action === ROLL ? -rollSign * TAU * ramp(0.09, 0.91, phase) : 0;
+    pivot.rotation.y = 0.31 * tumble * sin(step);
+    axis.position.y = -18 * tumble;
+    pivot.position.y = 18 * tumble + 1.2 * tumble * tumble;
+    shadow.rotation.z = heading + turns;
+    shadow.scale.set(25, 38 - tumble * 9, 1);
+    shadow.material.opacity = 1 - 0.26 * tumble;
+    const curl = mix("curl", tumble);
     active.pose(
       action,
       step,
@@ -693,15 +967,23 @@ export function createModel(canvas) {
       mix("rest", rest),
       live ? time * 1.95 : step,
       live,
+      curl,
+      lead + 0.3 * fallen * sin(step * 6),
+      lead,
     );
     fx(action, step, pulse);
     renderer.render(scene, camera);
+  }
+  function setDetail(close) {
+    const resolution = close ? 448 : 224;
+    if (canvas.width !== resolution)
+      renderer.setSize(resolution, resolution, false);
   }
   function dispose() {
     shadow.geometry.dispose();
     shadow.material.map.dispose();
     scene.traverse((node) => {
-      if (node !== shadow && node.material?.map === shadow.material.map)
+      if (node !== shadow && node.material?.isMeshBasicMaterial)
         node.material.dispose();
     });
     shadow.material.dispose();
@@ -710,5 +992,5 @@ export function createModel(canvas) {
     renderer.resetState();
     renderer.dispose();
   }
-  return { draw, dispose };
+  return { draw, dispose, setDetail };
 }

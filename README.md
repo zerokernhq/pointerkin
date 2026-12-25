@@ -1,22 +1,22 @@
 # Pointerkin
 
-An offline desktop companion for Windows, Linux (X11) and macOS. Choose a ginger, midnight or calico cat, a golden dog or a dragonfly. The desktop app and browser playground draw the same original characters from the same C code. The playground also offers original 3D models built with [Three.js](web/LICENSE-three.txt). Select **Try 3D** in a WebGL 2 browser to use them for interactive play, frame previews and PNG export. The desktop apps use the lightweight 2D renderer.
+Midnight is a black cat and Ginger is an orange tabby. Both follow your pointer on Windows, Linux (X11) and macOS. The desktop apps draw a lightweight illustrated cat. The browser playground uses [Three.js](web/LICENSE-three.txt) for the kittens and falls back to the desktop artwork if WebGL 2 is unavailable. Both share the same C gesture engine and generate their sounds locally.
 
 ## Run a preview build
 
-- **Windows x64** · Extract the ZIP and run `pointerkin.exe` on Windows 10 version 1703 or later. Click the notification area icon to switch animals, choose a size, play an action, pause or quit.
-- **Linux x86-64** · Extract the tarball and run `./pointerkin` in an X11 session. Use the control window or keys 1–5 to choose a pet, F1–F6 for actions, F7–F9 for size, Space to pause and Q to quit. Minimize the controls to keep the companion running. Requires X11, Xext, Xi, Xrandr, Xft and a system sans-serif font. Native Wayland tracking is unsupported.
+- **Windows x64** · Extract the ZIP and run `pointerkin.exe` on Windows 10 version 1703 or later. Click the notification area icon to switch cats, choose a size, play an action, pause or quit.
+- **Linux x86-64** · Extract the tarball and run `./pointerkin` in an X11 session. Use the control window or keys 1 and 2 to choose a cat, F1–F6 for actions, F7–F9 for size, Space to pause and Q to quit. Minimize the controls to keep the companion running. Requires X11, Xext, Xi, Xrandr, Xft and a system sans-serif font. Native Wayland tracking is unsupported.
 - **macOS** · With Xcode Command Line Tools installed, run `make macos` then `open build/Pointerkin.app`. The universal app targets macOS 11 or later and uses a menu bar icon. This host still needs testing on a Mac.
 
 Preview binaries are unsigned. Linux testing used Ubuntu 24.04 with Xvfb. Windows testing used Wine. Do not override operating system security warnings. You can build from reviewed source instead.
 
-Move slowly or quickly, reverse direction several times, click either button, middle-click, drag or scroll. Hold the pointer still to see the companion sit, lie down and sleep. The call and purr reactions are visual. Mouse events continue to reach the window underneath.
+Move slowly or quickly, reverse direction several times, click either button, middle-click, drag or scroll. Hold the pointer still to see the companion sit, lie down and sleep. Sound starts muted on desktop. Use Sound in the Windows or macOS menu, or M in the Linux control window. Linux audio requires `libpulse-simple.so.0` with a PulseAudio or compatible PipeWire server. Mouse events continue to reach the window underneath.
 
 ## Privacy
 
 Pointerkin processes pointer position, mouse buttons and wheel events in memory for animation. The app has no telemetry, network client, background service, startup registration or saved pointer history. It does not inspect documents, window titles, clipboard contents or screenshots. Pause hides the pet and stops pointer monitoring. Quit ends the process. Settings apply to the current session.
 
-The website serves local fonts, artwork and a WebAssembly module. Sprite sheets are rendered in the browser and saved only on request. A web host can still receive ordinary HTTP requests.
+The website serves local fonts, artwork and a WebAssembly module. The playground does not send pointer events or audio to a server. A web host can still receive ordinary HTTP requests.
 
 ## Verify a download
 
@@ -41,7 +41,7 @@ For an optional local malware scan, use ClamAV with current definitions. For exa
 
 ## Build and test
 
-Run these commands in the project root. GNU Make, a C11 compiler and the development headers for the selected platform are needed. The Linux build also needs pkg-config. The browser module uses Clang with the WebAssembly target and LLD. Building the optional 3D bundle for the website also requires Node.js 22 or later and pnpm 10 or later.
+Run these commands in the project root. GNU Make, a C11 compiler and the development headers for the selected platform are needed. The Linux build also needs pkg-config. The browser module uses Clang with the WebAssembly target and LLD. Building the 3D bundle for the website also requires Node.js 22 or later and pnpm 10 or later.
 
 ```sh
 # Ubuntu 24.04 build and test tools
@@ -52,16 +52,16 @@ xvfb-run -a timeout 15 tests/x11.sh
 make serve
 ```
 
-Open [the local playground](http://127.0.0.1:8080/) and select Animations. The PNG export uses eight columns of transparent 128 × 128 cells in row order. The filename ends in the frame count. Empty cells at the end are padding.
+Open [the playground](http://127.0.0.1:8080/). The cat replaces the pointer over the meadow. Click either mouse button for a paw tap, middle-click for both paws, scroll to roll or drag the yarn to stretch. Shake gently to purr or quickly to spin. The trick buttons also work with a keyboard or touch. Press M to mute or enable sounds. Browsers can require a click or tap before audio starts.
 
 `make windows` uses MinGW-w64. In an MSYS2 MinGW shell with GCC and Make, use `make windows WIN_CC=gcc`. Override `WASM_CC` to choose another Clang installation. The desktop executables do not load WebAssembly.
 
 ## Maintain and contribute
 
-- `core/kin.c` handles gesture recognition, timing and movement. `core/art.c` defines the rigs and rasterizes them. The hosts in `desktop/` provide menus, input and transparent windows. The static site lives in `web/`.
-- Keep artwork original and document rights for contributions. Add a behavior test when changing interaction logic. For animation changes, check the smallest size and multiple directions in the playground. For host changes, check click-through, sleep, pause, monitor changes and exit on the affected platform.
+- `core/kin.c` handles gesture recognition, timing and movement. `core/art.c` draws the desktop cats, `core/sound.c` synthesizes short effects and `web/model.js` poses the 3D kittens. The hosts in `desktop/` provide menus, input and transparent windows. The static site lives in `web/`.
+- Keep artwork original and document rights for contributions. Add a behavior test when changing interaction logic. For animation changes, check the smallest desktop size and multiple directions in the playground. For host changes, check click-through, sleep, pause, monitor changes and exit on the affected platform.
 - Run `make test` and the affected builds. Format C and Objective-C with clang-format, and web source with Prettier. Include the tested OS, steps and relevant screenshots in a pull request. Keep local profiles, binaries and personal paths out of commits.
 - For release packaging, use a clean checkout on x64 Linux. Build with `make -B test linux windows web`, then run `python3 tools/package.py`. This generates download archives from the binaries and committed source plus a checksum manifest under `web/downloads/`. Serve the complete `web/` directory after packaging. The macOS workflow builds a separate artifact. Check native behavior, signatures and checksums before publishing.
 - The verification workflow builds and tests on Linux and macOS. It cross-compiles the Windows executable on Linux. It does not publish a release.
 
-Code and original character artwork are available under the [MIT license](LICENSE). Bagel Fat One and DM Sans use the SIL Open Font License. See [Bagel](web/OFL-Bagel.txt) and [DM Sans](web/OFL-DMSans.txt) for the notices.
+Code and original character artwork are available under the [MIT license](LICENSE). The meadow background was generated for this project with OpenAI image generation. Bagel Fat One and DM Sans use the SIL Open Font License. See [Bagel](web/OFL-Bagel.txt) and [DM Sans](web/OFL-DMSans.txt) for the notices.

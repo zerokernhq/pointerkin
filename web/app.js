@@ -1,16 +1,26 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const pets = ["Ginger", "Midnight", "Calico", "Dog", "Dragonfly"];
-const actions = [
-  "Idle",
+const stage = byId("stage"),
+  cat = byId("cat"),
+  yarn = byId("yarn");
+const modelCanvas = byId("model"),
+  fallback = byId("actor");
+const modal = byId("download");
+const tricks = [...byId("quick").children];
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const prompt = matchMedia("(pointer: coarse)").matches
+  ? "Tap the grass or drag the yarn"
+  : "Move your pointer to play";
+const hints = [
+  "",
   "Walk",
   "Run",
   "Sit",
   "Loading",
-  "Lie down",
-  "Sleep",
-  "Wake up",
+  "Getting comfy",
+  "Sleeping",
+  "Waking up",
   "Left paw",
   "Right paw",
   "Both paws",
@@ -20,531 +30,386 @@ const actions = [
   "Meow",
   "Roll",
 ];
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const stage = byId("stage");
-const actor = byId("actor");
-const modelCanvas = byId("model");
-const dimension = byId("dimension");
-let model;
-const frame = byId("frame");
-let pet = 0,
-  clip = 0,
-  phase = 0;
-let previewing = false,
+const WHEEL = 8,
+  REVERSE = 16,
+  YARN = 32;
+
+let engine, model, audio, source, frame;
+let pet = 1,
   paused = reduced.matches,
-  followingPaused = false;
-let sceneryPaused = reduced.matches,
-  engine;
-let heroVisible = false,
-  stageVisible = false,
-  frameRequest;
-let x,
-  y,
-  held = 0,
+  muted = false;
+let width, height, ceiling, bottom, size, x, y, pointerId;
+let portraitSize,
+  presenting = true;
+let held = 0,
   impulse = 0,
-  aim = 0,
-  head = 0;
+  last = 0,
+  dirty = true,
+  shown = -1;
+let ballRadius,
+  ballX,
+  ballY,
+  rotation = 0,
+  reach = 0;
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+const active = () => !paused && !document.hidden && !modal.open;
 
-function paint(canvas, ptr) {
-  const size = canvas.width;
-  const pixels = new Uint8ClampedArray(
-    engine.memory.buffer,
-    ptr,
-    size * size * 4,
-  );
-  canvas.getContext("2d").putImageData(new ImageData(pixels, size, size), 0, 0);
-}
-
-function preview(canvas, animal, action, time, facing, look) {
-  paint(
-    canvas,
-    engine.kin_preview(canvas.width, animal, action, time, facing, look),
-  );
-}
-
-function scene(time, dt = 0) {
-  const idle = time / engine.kin_duration(0);
-  head += (aim - head) * (1 - Math.exp(-16 * dt));
-  preview(byId("cat"), 1, 0, (idle + 0.29) % 1, 0.59 + head * 0.22, 0.74);
-  preview(byId("pup"), 3, 0, (idle + 0.67) % 1, -0.59 + head * 0.22, 0.74);
-  const fly = byId("fly");
-  preview(fly, 4, 0, (idle + 0.2) % 1, -1, 0.14);
-  fly.style.translate =
-    Math.sin(time * 1.8) * 8 + "px " + Math.cos(time * 2) * 7 + "px";
-}
-
-function updatePlayButton(id, stopped, label) {
-  schedule();
+function icon(id, label, symbol) {
   const button = byId(id);
-  button.setAttribute("aria-label", (stopped ? "Play " : "Pause ") + label);
-  button
-    .querySelector("use")
-    .setAttribute("href", stopped ? "#play" : "#pause");
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.querySelector("use").setAttribute("href", "#" + symbol);
 }
 
-function choices(container, labels, pick) {
-  labels.forEach((label, index) => {
-    const button = document.createElement("button");
-    button.textContent = label;
-    button.onclick = () => pick(index);
-    container.append(button);
-  });
-}
-
-function select(container, index) {
-  Array.from(container.children).forEach((button, i) =>
-    button.setAttribute("aria-pressed", i === index),
-  );
-}
-
-function choosePet(index) {
-  pet = index;
-  select(byId("pets"), pet);
-  actor.setAttribute("aria-label", pets[pet] + (pet < 3 ? " cat" : ""));
-  modelCanvas.setAttribute("aria-label", actor.getAttribute("aria-label"));
-  engine.kin_pet(pet);
-  byId("list").children[14].textContent = [
-    "Meow",
-    "Meow",
-    "Meow",
-    "Bark",
-    "Buzz",
-  ][pet];
-  byId("quick").children[1].textContent = byId("list").children[14].textContent;
-  redraw();
-  drawSamples();
-}
-
-function chooseClip(index) {
-  clip = index;
-  phase = 0;
-  select(byId("list"), clip);
-  frame.max = Math.round(engine.kin_duration(clip) * 30);
-  redraw();
-  drawSamples();
-}
-
-function mode(preview) {
-  previewing = preview;
-  byId("clips").setAttribute("aria-pressed", preview);
-  byId("follow").setAttribute("aria-pressed", !preview);
-  byId("export").hidden =
-    byId("strip").hidden =
-    byId("player").hidden =
-    byId("list").hidden =
-      !preview;
-  byId("quick").hidden =
-    byId("reaction").hidden =
-    byId("hold").hidden =
-      preview;
-  stage.style.touchAction = preview ? "auto" : "none";
-  held = impulse = 0;
-  actor.width = actor.height = preview ? 320 : 192;
-  byId("instructions").textContent = preview
-    ? "Pick a motion, then play or step through the frames."
-    : "Pick a friend, then move, click or drag inside the field.";
-  schedule();
-  redraw();
-  drawSamples();
-}
-
-function loadModel() {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = window.pointerkinModelURL || "./model.bundle.js";
-    script.onload = resolve;
-    script.onerror = reject;
-    document.head.append(script);
-  });
-}
-
-async function toggleDimension() {
-  if (dimension.disabled) return;
-  dimension.disabled = true;
-  byId("model-error").hidden = true;
-  if (model) {
-    model.dispose();
-    model = undefined;
-  } else {
-    dimension.textContent = "Loading…";
-    try {
-      if (!window.Pointerkin3D) await loadModel();
-      model = window.Pointerkin3D.createModel(modelCanvas);
-    } catch {
-      byId("model-error").hidden = false;
-    }
-  }
-  dimension.disabled = false;
-  dimension.textContent = model ? "Back to 2D" : "Try 3D";
-  dimension.setAttribute("aria-pressed", Boolean(model));
-  actor.hidden = Boolean(model);
-  modelCanvas.hidden = !model;
-  drawSamples();
-  redraw();
-}
-
-function sample(canvas, animal, action, progress, angle, renderer) {
-  const facing = Math.sin(angle),
-    look = -Math.cos(angle);
-  if (!renderer) {
-    preview(canvas, animal, action, progress, facing, look);
-    return;
-  }
-  renderer.draw(
-    animal,
-    action,
-    progress,
-    progress * engine.kin_duration(action),
-    facing,
-    look,
-  );
-  if (canvas === modelCanvas) return;
-  const ctx = canvas.getContext("2d");
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(modelCanvas, 0, 0, canvas.width, canvas.height);
-}
-
-async function exportSheet() {
-  const side = 128;
-  const count = Number(frame.max);
-  const angle = (byId("direction").selectedIndex * Math.PI) / 4;
-  const sheet = document.createElement("canvas");
-  sheet.width = side * 8;
-  sheet.height = side * Math.ceil(count / 8);
-  const context = sheet.getContext("2d");
-  const tile = document.createElement("canvas");
-  tile.width = tile.height = side;
-  const name = [
-    pets[pet] + (model ? "-3d" : ""),
-    byId("list").children[clip].textContent,
-    byId("direction").value,
-    count,
-  ]
-    .join("-")
-    .toLowerCase()
-    .replaceAll(" ", "-");
-  const animal = pet,
-    action = clip,
-    renderer = model;
-  const save = byId("export");
-  save.disabled = true;
+// Browsers require a user gesture to start an audio context.
+function enableSound() {
+  if (muted || !window.AudioContext) return;
   try {
-    for (let i = 0; i < count; i++) {
-      sample(tile, animal, action, i / count, angle, renderer);
-      context.drawImage(tile, (i % 8) * side, Math.floor(i / 8) * side);
-      if (renderer && i % 4 === 3) {
-        redraw();
-        await new Promise(requestAnimationFrame);
-        if (model !== renderer) return;
-      }
-    }
-  } finally {
-    save.disabled = false;
-    if (renderer) redraw();
+    audio ??= new AudioContext();
+    if (audio.state === "suspended") audio.resume().catch(unavailable);
+  } catch {
+    unavailable();
   }
-  sheet.toBlob((blob) => {
-    if (!blob) return;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = name + ".png";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  });
 }
 
-function drawSamples() {
-  if (!previewing) return;
-  const strip = byId("strip");
-  const count = Number(frame.max);
-  const angle = (byId("direction").selectedIndex * Math.PI) / 4;
-  strip.replaceChildren();
-  for (let i = 0; i < 8; ++i) {
-    const number = Math.round((i * (count - 1)) / 7) + 1;
-    const button = document.createElement("button");
-    button.textContent = number;
-    button.setAttribute("aria-label", "Frame " + number);
-    button.onclick = () => step(number);
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 120;
-    sample(canvas, pet, clip, (number - 1) / count, angle, model);
-    button.prepend(canvas);
-    strip.append(button);
-  }
-  if (model) redraw();
+function unavailable() {
+  muted = true;
+  icon("sound", "Audio unavailable", "mute");
+  byId("sound").disabled = true;
 }
 
-function position(size, cx, cy) {
-  const left = Math.min(stage.clientWidth - size, Math.max(0, cx - size / 2));
-  const top = Math.min(stage.clientHeight - size, Math.max(0, cy - size / 2));
-  const target = model ? modelCanvas : actor;
-  target.style.width = size + "px";
-  target.style.transform = "translate(" + left + "px," + top + "px)";
+function sound() {
+  if (!audio || muted) return;
+  const ptr = engine.kin_sound();
+  if (!ptr) return;
+  const memory = engine.memory.buffer;
+  const length = new DataView(memory).getUint32(ptr + 40, true) / 2;
+  const samples = new Int16Array(memory, ptr + 44, length);
+  const buffer = audio.createBuffer(1, length, 22050);
+  const out = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) out[i] = samples[i] / 32768;
+  source?.stop();
+  source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  source.start();
 }
 
-function redraw() {
-  const action = previewing ? clip : engine.kin_action();
-  const label = byId("list").children[action].textContent;
-  if (byId("status").textContent !== label) byId("status").textContent = label;
-  if (!previewing) {
-    position(petSize(), engine.kin_x(), engine.kin_y());
-    if (model)
-      model.draw(
-        pet,
-        action,
-        engine.kin_phase(),
-        engine.kin_time(),
-        engine.kin_facing(),
-        engine.kin_look(),
-        true,
-      );
-    else paint(actor, engine.kin_render(actor.width));
-    return;
-  }
-  const angle = (byId("direction").selectedIndex * Math.PI) / 4;
-  sample(model ? modelCanvas : actor, pet, clip, phase, angle, model);
-  position(
-    Math.min(stage.clientHeight * 0.75, 260),
-    stage.clientWidth / 2,
-    stage.clientHeight / 2,
+function layout() {
+  width = stage.clientWidth;
+  height = stage.clientHeight;
+  ceiling = document.querySelector("header").getBoundingClientRect().bottom;
+  bottom = byId("dock").getBoundingClientRect().top;
+  portraitSize = Math.round(
+    Math.min(width * 0.63, (bottom - ceiling) * 0.72, 440),
   );
-  const n = 1 + Math.floor(phase * Number(frame.max));
-  if (Number(frame.value) !== n) frame.value = n;
-  const count = n + " / " + frame.max;
-  if (byId("count").value !== count) byId("count").value = count;
-}
-
-function step(value) {
-  paused = true;
-  updatePlayButton("run", paused, "animation");
-  const total = Number(frame.max);
-  phase = (((value - 1 + total) % total) + 0.0001) / total;
-  redraw();
-}
-
-function petSize() {
-  return Math.round(Math.min(140, stage.clientWidth * 0.28));
+  size = portraitSize;
+  cat.style.width = size + "px";
+  center();
+  yarn.style.left = yarn.style.top = "";
+  byId("ball").style.transform = "";
+  const rect = yarn.getBoundingClientRect();
+  ballRadius = rect.width * 0.31;
+  ballX = rect.x + rect.width * 0.36;
+  ballY = rect.y + rect.height * 0.45;
+  dirty = true;
 }
 
 function center() {
-  x = stage.clientWidth / 2 + petSize() * 0.32;
-  y = stage.clientHeight / 2 + petSize() * 0.37;
+  presenting = true;
+  x = width * 0.5;
+  y = (ceiling + bottom) * 0.5 + (bottom - ceiling) * 0.057;
+  dirty = true;
 }
 
-function pointer(event) {
-  if (previewing || event.target !== stage || followingPaused) return;
-  const box = stage.getBoundingClientRect();
-  x = event.clientX - box.left;
-  y = event.clientY - box.top;
-  held = event.buttons & 7;
-  if (event.type === "pointerdown") {
-    event.preventDefault();
-    impulse |= held;
-    stage.setPointerCapture(event.pointerId);
+function status() {
+  const action = engine.kin_action();
+  if (action === shown) return;
+  shown = action;
+  tricks.forEach((b) =>
+    b.toggleAttribute("data-active", +b.dataset.act === action),
+  );
+  byId("hint").textContent = paused
+    ? "Paused"
+    : action === 0 || action === 3
+      ? prompt
+      : action === 6
+        ? "Move or tap to wake up"
+        : hints[action];
+}
+
+function draw() {
+  const facing = engine.kin_facing(),
+    look = engine.kin_look();
+  // Center the cat on the hidden pointer, except when reaching out for yarn.
+  const left =
+    engine.kin_x() +
+    (0.32 * size - (0.365 * size + ballRadius) * reach) * facing;
+  const center =
+    engine.kin_y() +
+    (0.37 + 0.085 * look - (0.27 + 0.15 * look) * reach) * size +
+    ballRadius * 0.73 * reach;
+  const cx = clamp(left, size * 0.42, width - size * 0.42);
+  const cy = clamp(center, ceiling + size * 0.29, bottom - size * 0.33);
+  cat.style.transform = `translate3d(${cx - size / 2}px,${cy - size / 2}px,0)`;
+  if (model) {
+    const action = engine.kin_action();
+    const pose = presenting && action !== 1 && action !== 2;
+    model.draw(
+      pet,
+      action,
+      engine.kin_phase(),
+      engine.kin_time(),
+      pose ? 0.32 : facing,
+      pose ? 0.95 : look,
+      true,
+      engine.kin_roll_sign(),
+    );
+  } else {
+    const w = fallback.width;
+    const pixels = new Uint8ClampedArray(
+      engine.memory.buffer,
+      engine.kin_render(w),
+      w * w * 4,
+    );
+    fallback.getContext("2d").putImageData(new ImageData(pixels, w, w), 0, 0);
   }
+  status();
 }
 
-function followPause(stopped) {
-  followingPaused = stopped;
-  held = impulse = 0;
-  updatePlayButton("hold", stopped, "playground");
+function tick(now) {
+  frame = 0;
+  if (!active()) return;
+  frame = requestAnimationFrame(tick);
+  const delay = engine.kin_delay();
+  if (!dirty && delay > 16 && now - last + 1 < delay) return;
+  const dt = last ? Math.min(0.12, (now - last) / 1000) : 1 / 60;
+  last = now;
+  // Keep a smaller footprint in motion and show the whole pose at the trick dock.
+  const target = presenting ? portraitSize : Math.min(202, portraitSize * 0.64);
+  size += (target - size) * (1 - Math.exp(-dt * 10));
+  if (Math.abs(size - target) < 0.5) size = target;
+  cat.style.width = size + "px";
+  model?.setDetail(size > 250);
+  engine.kin_tick(dt, x, y, held | impulse, Math.round(size));
+  impulse = 0;
+  dirty = false;
+  reach += ((held & YARN ? 1 : 0) - reach) * (1 - Math.exp(-dt * 14));
+  sound();
+  draw();
+}
+
+function release() {
+  held = 0;
+  if (pointerId !== undefined && stage.hasPointerCapture(pointerId))
+    stage.releasePointerCapture(pointerId);
+  pointerId = undefined;
+  dirty = true;
+}
+
+function sync() {
+  if (!active()) {
+    release();
+    last = impulse = 0;
+    source?.stop();
+  } else if (!frame) frame = requestAnimationFrame(tick);
+  stage.classList.toggle("live", active());
+  icon(
+    "hold",
+    paused ? "Play playground" : "Pause playground",
+    paused ? "play" : "pause",
+  );
+  shown = -1;
+  status();
+}
+
+function play(action) {
+  paused = false;
+  enableSound();
+  release();
+  impulse = 0;
+  center();
+  // Move the input target before requesting sleep, so recentering cannot wake it.
+  if (action === 6) engine.kin_tick(0.001, x, y, 0, size);
+  engine.kin_play(action);
+  sync();
+}
+
+function drag(px, py) {
+  px = clamp(px, 32, width - 42);
+  py = clamp(py, ceiling + 35, bottom - 38);
+  rotation += (px - ballX) * 2;
+  ballX = px;
+  ballY = py;
+  yarn.style.left = px + "px";
+  yarn.style.top = py + "px";
+  byId("ball").style.transform = "rotate(" + rotation + "deg)";
+  yarn.querySelector("span").hidden = true;
+}
+
+function point(e) {
+  if (!active() || !e.isPrimary) return;
+  presenting = false;
+  if (e.type === "pointerdown") {
+    e.preventDefault();
+    enableSound();
+    pointerId = e.pointerId;
+    stage.setPointerCapture(pointerId);
+    held = e.target === yarn ? YARN : e.buttons & 7;
+    impulse |= held;
+  }
+  if (held & YARN) {
+    drag(e.clientX, e.clientY);
+    x = ballX;
+    y = ballY;
+  } else {
+    if (e.type === "pointermove") {
+      // Chorded buttons produce pointermove instead of a second pointerdown.
+      impulse |= e.buttons & 7 & ~held;
+      held = e.buttons & 7;
+    }
+    x = e.clientX;
+    y = e.clientY;
+  }
+  dirty = true;
 }
 
 function events() {
-  dimension.onclick = toggleDimension;
-  modelCanvas.addEventListener("webglcontextlost", (e) => {
-    e.preventDefault();
-    if (model) {
-      toggleDimension();
-      byId("model-error").hidden = false;
-    }
-  });
-  byId("export").onclick = exportSheet;
-  byId("motion").onclick = () => {
-    sceneryPaused = !sceneryPaused;
-    updatePlayButton("motion", sceneryPaused, "scenery");
+  stage.onpointerdown = stage.onpointermove = point;
+  byId("quick").onpointerenter = () => {
+    if (active() && !held) center();
   };
-  byId("hold").onclick = () => followPause(!followingPaused);
-  byId("top").onpointermove = (e) => {
-    aim = (e.clientX / window.innerWidth) * 2 - 1;
-  };
-  byId("top").onpointerleave = () => {
-    aim = 0;
-  };
-  stage.onpointerdown = stage.onpointermove = pointer;
   stage.onpointerup =
     stage.onpointercancel =
     stage.onlostpointercapture =
-      () => {
-        held = 0;
+      (e) => {
+        if (e.pointerId === pointerId) release();
       };
-  stage.oncontextmenu = (event) => {
-    if (!previewing) event.preventDefault();
+  stage.oncontextmenu = stage.onauxclick = (e) => {
+    if (active()) e.preventDefault();
   };
   stage.addEventListener(
     "wheel",
-    () => {
-      if (!previewing && !followingPaused) impulse |= 8;
+    (e) => {
+      if (!active() || e.ctrlKey || held & YARN) return;
+      e.preventDefault();
+      impulse = (impulse & ~REVERSE) | WHEEL;
+      if ((e.deltaY || e.deltaX) < 0) impulse |= REVERSE;
+      dirty = true;
     },
-    { passive: true },
+    { passive: false },
   );
-  byId("follow").onclick = () => mode(false);
-  byId("clips").onclick = () => mode(true);
-  byId("run").onclick = () => {
-    paused = !paused;
-    updatePlayButton("run", paused, "animation");
+  yarn.onclick = (e) => {
+    if (e.detail === 0) play(13);
   };
-  byId("prev").onclick = () => step(Number(frame.value) - 1);
-  byId("next-frame").onclick = () => step(Number(frame.value) + 1);
-  frame.oninput = () => step(Number(frame.value));
-  byId("direction").onchange = () => {
-    redraw();
-    drawSamples();
-  };
-  window.addEventListener("keydown", (e) => {
-    if (
-      e.code !== "Space" ||
-      e.target !== document.body ||
-      e.repeat ||
-      e.ctrlKey ||
-      e.altKey ||
-      e.metaKey
-    )
-      return;
-    if (!stageVisible && !heroVisible) return;
-    e.preventDefault();
-    byId(stageVisible ? (previewing ? "run" : "hold") : "motion").click();
-  });
-  document.addEventListener("visibilitychange", () => {
-    held = impulse = last = previous = 0;
-    schedule();
-  });
-  window.addEventListener("resize", () => {
-    center();
-    redraw();
-  });
-  window.addEventListener("hashchange", navigate);
-  document
-    .querySelectorAll('a[href="#animations"],a[href="#playground"]')
-    .forEach((a) => {
-      a.onclick = (e) => {
-        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        if (location.hash !== a.hash) history.pushState(null, "", a.hash);
-        navigate();
-      };
-    });
-}
-
-function navigate() {
-  if (["#animations", "#playground", "#3d"].includes(location.hash)) {
-    mode(location.hash === "#animations");
-    if (location.hash === "#3d" && !model) toggleDimension();
-    const target = previewing ? "pets" : "playground";
-    byId(target).scrollIntoView();
-    byId(target).focus({ preventScroll: true });
-  }
-}
-
-function schedule() {
-  const playing =
-    (heroVisible && !sceneryPaused) ||
-    (stageVisible && !(previewing ? paused : followingPaused));
-  if (!document.hidden && playing && !frameRequest)
-    frameRequest = requestAnimationFrame(tick);
-}
-
-function animate() {
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.target === stage) stageVisible = entry.isIntersecting;
-      else heroVisible = entry.isIntersecting;
+  byId("sound").onclick = () => {
+    muted = !muted;
+    icon(
+      "sound",
+      muted ? "Enable sounds" : "Mute sounds",
+      muted ? "mute" : "loud",
+    );
+    if (muted) source?.stop();
+    else {
+      enableSound();
+      if (!paused) play(14);
     }
-    schedule();
-  });
-  observer.observe(byId("top"));
-  observer.observe(stage);
+  };
+  byId("hold").onclick = () => {
+    paused = !paused;
+    sync();
+  };
+  byId("get").onclick = () => {
+    modal.showModal();
+    sync();
+  };
+  byId("close").onclick = () => modal.close();
+  modal.onclose = sync;
+  modal.onclick = (e) => {
+    const box = modal.getBoundingClientRect();
+    if (
+      e.target === modal &&
+      (e.clientX < box.left ||
+        e.clientX > box.right ||
+        e.clientY < box.top ||
+        e.clientY > box.bottom)
+    )
+      modal.close();
+  };
+  for (const button of byId("pets").children) {
+    button.onclick = () => {
+      center();
+      pet = +button.dataset.pet;
+      for (const other of byId("pets").children)
+        other.setAttribute("aria-pressed", other === button);
+      cat.setAttribute(
+        "aria-label",
+        pet ? "Midnight the black cat" : "Ginger the orange cat",
+      );
+      engine.kin_pet(pet);
+      source?.stop();
+      draw();
+    };
+  }
+  tricks.forEach(
+    (button) => (button.onclick = () => play(+button.dataset.act)),
+  );
+  window.onkeydown = (e) => {
+    if (modal.open || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+    if (e.code === "Space" && e.target === document.body) {
+      e.preventDefault();
+      byId("hold").click();
+    }
+    if (e.code === "KeyM") byId("sound").click();
+  };
+  window.onblur = release;
+  document.onvisibilitychange = sync;
+  window.onresize = () => {
+    layout();
+    draw();
+  };
 }
 
-let last = 0,
-  sceneTime = 0,
-  previous = 0,
-  lastX,
-  lastY;
-function tick(now) {
-  frameRequest = undefined;
-  if (document.hidden) return;
-  schedule();
-  if (heroVisible && !sceneryPaused) {
-    const dt = previous ? Math.min((now - previous) / 1000, 0.1) : 0;
-    sceneTime += dt;
-    scene(sceneTime, dt);
-    previous = now;
-  } else previous = 0;
-  if (!stageVisible || (previewing ? paused : followingPaused)) {
-    last = 0;
-    return;
-  }
-  if (
-    !previewing &&
-    !impulse &&
-    x === lastX &&
-    y === lastY &&
-    engine.kin_delay() > 16 &&
-    now - last + 1 < engine.kin_delay()
-  )
-    return;
-  const dt = last ? Math.min((now - last) / 1000, 0.12) : 1 / 60;
-  last = now;
-  if (previewing) {
-    phase =
-      (phase + (dt * Number(byId("speed").value)) / engine.kin_duration(clip)) %
-      1;
-  } else {
-    engine.kin_tick(dt, x, y, held | impulse, petSize());
-    lastX = x;
-    lastY = y;
-    impulse = 0;
-  }
-  redraw();
+function useFallback() {
+  model = undefined;
+  fallback.hidden = false;
+  modelCanvas.hidden = true;
+  draw();
 }
 
 async function start() {
+  const script = document.createElement("script");
+  script.src = window.pointerkinModelURL || "./model.bundle.js";
+  const loaded = new Promise((resolve) => {
+    script.onload = script.onerror = resolve;
+  });
+  document.head.append(script);
   const data = window.pointerkinWasm
     ? Uint8Array.from(atob(window.pointerkinWasm), (char) => char.charCodeAt(0))
     : await (await fetch("./kin.wasm")).arrayBuffer();
   const { instance } = await WebAssembly.instantiate(data);
   engine = instance.exports;
-  center();
-  engine.kin_tick(0.01, x, y, 0, petSize());
-  choices(byId("pets"), pets, choosePet);
-  Array.from(byId("pets").children).forEach((button, index) => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 82;
-    preview(canvas, index, 0, 0.29, 0.48, 0.8);
-    button.prepend(canvas);
-  });
-  choices(byId("list"), actions, chooseClip);
-  const reactions = [10, 14, 12, 13, 11, 15, 4];
-  choices(
-    byId("quick"),
-    reactions.map((i) => actions[i]),
-    (index) => {
-      followPause(false);
-      engine.kin_play(reactions[index]);
-    },
-  );
-  actor.width = actor.height = 192;
-  choosePet(1);
-  chooseClip(0);
-  scene(0);
-  updatePlayButton("motion", sceneryPaused, "scenery");
-  updatePlayButton("run", paused, "animation");
+  layout();
+  engine.kin_pet(pet);
+  engine.kin_tick(0.01, x, y, 0, size);
+  engine.kin_play(3);
+  await loaded;
+  if (window.Pointerkin3D) {
+    try {
+      model = window.Pointerkin3D.createModel(modelCanvas);
+      modelCanvas.addEventListener("webglcontextlost", useFallback);
+    } catch {
+      useFallback();
+    }
+  } else useFallback();
+  if (!window.AudioContext) unavailable();
   events();
-  navigate();
-  animate();
+  draw();
+  sync();
 }
 
 start().catch((error) => {
   byId("error").hidden = false;
+  stage.classList.remove("live");
   console.error(error);
 });
